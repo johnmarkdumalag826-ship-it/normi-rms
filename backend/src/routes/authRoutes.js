@@ -1,5 +1,5 @@
 const express = require('express');
-const { login, register, me, logout, changePassword, updateMe, forgotPassword, resetPassword } = require('../controllers/authController');
+const { login, switchRole, register, me, logout, changePassword, updateMe, forgotPassword, resetPassword } = require('../controllers/authController');
 const { protect } = require('../middleware/auth');
 
 const router = express.Router();
@@ -28,6 +28,7 @@ const limitResetPassword = rateLimiter(20);
 router.post('/login', login);
 router.post('/register', limitSignUps, register);
 router.get('/me', protect, me);
+router.post('/switch-role', protect, switchRole);
 router.patch('/me', protect, updateMe);
 router.post('/logout', protect, logout);
 router.patch('/change-password', protect, changePassword);

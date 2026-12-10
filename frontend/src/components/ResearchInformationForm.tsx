@@ -17,13 +17,18 @@ interface ResearchInformationFormProps {
     abstract: string;
     keywords: string[];
     adviserId: string;
-    members: string[];
+    memberEmails: string[];
     fileName: string;
     proposalFiles?: ProposalFile[];
   }) => void;
   /** Closes the form and goes back to the dashboard without sending anything. */
   onCancel: () => void;
 }
+
+// Requirement 6: members are given by email (comma, semicolon, space or new line between them).
+export const parseEmails = (text: string) =>
+  [...new Set(text.split(/[\s,;]+/).map(e => e.trim().toLowerCase()).filter(Boolean))];
+export const looksLikeEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
 const categoryLabels: Record<ProposalFile['category'], string> = {
   proposal_document: 'Main document',
@@ -40,8 +45,9 @@ export default function ResearchInformationForm({
   const [abstract, setAbstract] = useState('');
   const [keywordsStr, setKeywordsStr] = useState('');
   const [adviserId, setAdviserId] = useState('');
-  const [memberNames, setMemberNames] = useState('');
+  const [memberEmailsText, setMemberEmailsText] = useState('');
   const [attemptedNext, setAttemptedNext] = useState(false);
+  const badMemberEmails = parseEmails(memberEmailsText).filter(e => !looksLikeEmail(e) || e === user.email.toLowerCase());
 
   // Files
   const [dragActive, setDragActive] = useState(false);
@@ -152,7 +158,7 @@ export default function ResearchInformationForm({
   };
 
   const titleError = attemptedNext && !title.trim() ? 'Please write your research title.' : undefined;
-  const abstractError = attemptedNext && !abstract.trim() ? 'Please write a short summary of your research.' : undefined;
+  const abstractError = attemptedNext && !abstract.trim() ? 'Please write the abstract of your research.' : undefined;
   const adviserError = attemptedNext && !adviserId ? 'Please choose your adviser.' : undefined;
   const keywordsError = attemptedNext && !keywordsStr.split(',').some(k => k.trim()) ? 'Please add at least one keyword.' : undefined;
 
@@ -174,6 +180,10 @@ export default function ResearchInformationForm({
       setError('Please upload your main document (PDF or Word) before sending. Choose “Main document” below, then add your file.');
       return;
     }
+    if (badMemberEmails.length) {
+      setError('Please fix the group members’ email addresses. Do not include your own.');
+      return;
+    }
     setError(null);
     setConfirmingSubmit(true);
   };
@@ -188,17 +198,14 @@ export default function ResearchInformationForm({
       .map(k => k.trim())
       .filter(k => k.length > 0);
 
-    const members = memberNames
-      .split(',')
-      .map(m => m.trim())
-      .filter(m => m.length > 0);
+    const memberEmails = parseEmails(memberEmailsText);
 
     onSubmit({
       title: title.trim(),
       abstract: abstract.trim(),
       keywords,
       adviserId,
-      members,
+      memberEmails,
       fileName: mainDoc.name,
       proposalFiles: proposalFiles
     });
@@ -214,7 +221,7 @@ export default function ResearchInformationForm({
         <div className="space-y-2">
           <h1 className="text-2xl font-bold text-slate-900">Add your research</h1>
           <p className="text-base text-slate-600">
-            Tell us about your research paper: its title, a short summary, your adviser and your document. It takes about 5 minutes.
+            Tell us about your research paper: its title, abstract, adviser and your document. It takes about 5 minutes.
           </p>
         </div>
 
@@ -238,7 +245,7 @@ export default function ResearchInformationForm({
           {error && <Alert tone="danger" title="Please check the form">{error}</Alert>}
 
           {step === 1 ? (
-            /* Step 1: title, summary, adviser */
+            /* Step 1: title, abstract, adviser */
             <div className="space-y-5">
               <p className="text-sm text-slate-600">Fields marked with * are required.</p>
 
@@ -253,7 +260,7 @@ export default function ResearchInformationForm({
               />
 
               <Textarea
-                label="Short summary (abstract)"
+                label="Abstract"
                 required
                 rows={5}
                 value={abstract}
@@ -298,12 +305,13 @@ export default function ResearchInformationForm({
             <form onSubmit={handleSubmit} className="space-y-6">
               <div className="space-y-2">
                 <Input
-                  label="Other students in your group"
+                  label="Email addresses of the other students in your group"
                   optional
-                  value={memberNames}
-                  onChange={e => setMemberNames(e.target.value)}
-                  hint="Type their names separated by commas. Do not type your own name."
-                  placeholder="e.g. Juan dela Cruz, Maria Santos"
+                  value={memberEmailsText}
+                  onChange={e => setMemberEmailsText(e.target.value)}
+                  error={badMemberEmails.length ? `Check these: ${badMemberEmails.join(', ')}` : undefined}
+                  hint="Separate them with commas. Use the email each one signs in with. Someone who has not signed up yet is added automatically when they sign up with that email."
+                  placeholder="e.g. juan.delacruz@nmc.edu.ph, maria.santos@nmc.edu.ph"
                 />
                 <p className="flex items-start gap-2 text-sm text-slate-700">
                   <Users className="mt-0.5 h-4 w-4 shrink-0 text-slate-600" aria-hidden="true" />

@@ -1,11 +1,18 @@
 const Research = require('../models/Research');
 const ResearchVersion = require('../models/ResearchVersion');
-const Department = require('../models/Department');
+const ResearchComment = require('../models/ResearchComment');
+const Schedule = require('../models/Schedule');
+const Evaluation = require('../models/Evaluation');
+const User = require('../models/User');
 const Course = require('../models/Course');
 const SchoolYear = require('../models/SchoolYear');
 const AppError = require('../utils/AppError');
 const { logAction } = require('../utils/audit');
 const { notify, notifyMany } = require('../utils/notify');
+const { departmentOf } = require('../utils/departments');
+const { rolesOf } = require('../utils/userView');
+const { isOverseer, isMember, isAdviser, isConnected } = require('../utils/access');
+const realtime = require('../utils/realtime');
 
 const blankChapters = () => ({
   chapter1: { status: 'Pending' },
@@ -15,41 +22,103 @@ const blankChapters = () => ({
   chapter5: { status: 'Not Submitted' },
 });
 
+const MAX_MEMBERS = 20;
+const emailPattern = /^\S+@\S+\.\S+$/;
+
+// What the website gets for one paper. The department is looked up from the program (3NF), and the
+// emails of members who have not registered yet are only shown to people connected to the paper.
+async function researchView(research, user, connected) {
+  const json = research.toJSON();
+  json.departmentId = await departmentOf(research);
+  if (!connected) delete json.invitedEmails;
+  return json;
+}
+
 const listResearch = async (req, res) => {
   const filter = {};
   if (req.query.studentId) filter.studentIds = req.query.studentId;
   if (req.query.adviserId) filter.adviserId = req.query.adviserId;
   if (req.query.status) filter.status = req.query.status;
-  res.json(await Research.find(filter).sort({ createdAt: -1 }));
+  // The list stays open to everyone signed in: the Repository needs it. Versions, comments and files
+  // of a paper are only for the people connected to it (see versionController, commentController).
+  const list = await Research.find(filter).sort({ createdAt: -1 });
+  res.json(await Promise.all(list.map(async (r) =>
+    researchView(r, req.user, isOverseer(req.user) || isMember(req.user, r) || isAdviser(req.user, r)))));
 };
 
 const getResearch = async (req, res, next) => {
   const research = await Research.findById(req.params.id);
   if (!research) return next(new AppError('Research not found', 404));
-  res.json(research);
+  res.json(await researchView(research, req.user, await isConnected(req.user, research)));
 };
+
+// Requirement 6: the leader lists the other members by their registered email. Students who
+// already have an account are linked at once; the others are kept as invitations and linked
+// when they register with that email.
+async function resolveMembers(emails, leader, researchId) {
+  const clean = [...new Set((Array.isArray(emails) ? emails : [])
+    .map((e) => String(e).trim().toLowerCase())
+    .filter(Boolean))];
+  if (clean.length > MAX_MEMBERS) throw new AppError(`A group can have at most ${MAX_MEMBERS} other members.`, 400);
+
+  const linked = [];
+  const invited = [];
+  for (const email of clean) {
+    if (!emailPattern.test(email)) throw new AppError(`"${email}" is not a valid email address.`, 400);
+    if (leader && email === leader.email) continue; // the leader is always in the group
+    const account = await User.findOne({ email });
+    if (!account) {
+      invited.push(email);
+      continue;
+    }
+    if (!rolesOf(account).includes('student')) {
+      throw new AppError(`${email} is not a student account, so it cannot be a group member.`, 400);
+    }
+    const elsewhere = await Research.findOne({ studentIds: account._id, _id: { $ne: researchId } }).select('title');
+    if (elsewhere) {
+      throw new AppError(`${account.name} (${email}) is already a member of another research group: "${elsewhere.title}".`, 409);
+    }
+    linked.push(account._id);
+  }
+  return { linked, invited };
+}
+
+// Called when a student registers (authController): joins any group that invited their email.
+async function linkInvitedStudent(user) {
+  const papers = await Research.find({ invitedEmails: user.email });
+  for (const paper of papers) {
+    if (!(paper.studentIds || []).some((id) => String(id) === String(user._id))) paper.studentIds.push(user._id);
+    paper.invitedEmails = (paper.invitedEmails || []).filter((e) => e !== user.email);
+    await paper.save();
+  }
+}
 
 // Student submits a new title proposal (handleCreateTitleProposal)
 const createResearch = async (req, res, next) => {
-  const { title, abstract, keywords, adviserId, fileName, proposalFiles, members } = req.body;
+  const { title, abstract, keywords, adviserId, fileName, proposalFiles, memberEmails, members } = req.body;
   if (!title || !abstract || !adviserId) {
     return next(new AppError('title, abstract, and adviserId are required', 400));
   }
 
-  const memberNames = (Array.isArray(members) ? members : [])
-    .map((m) => String(m).trim().slice(0, 100))
-    .filter(Boolean)
-    .slice(0, 20);
-
   const user = req.user;
-  const departmentId = user.departmentId || (await Department.findOne().sort({ name: 1 }))?._id;
+  if (await Research.exists({ studentIds: user._id })) {
+    return next(new AppError('You are already in a research group. Each student belongs to one group.', 409));
+  }
+  const adviser = await User.findById(adviserId).catch(() => null);
+  if (!adviser || !rolesOf(adviser).includes('adviser')) return next(new AppError('Please choose a valid adviser.', 400));
+
+  const { linked, invited } = await resolveMembers(memberEmails, user, null);
+  // Older clients sent typed names; keep them for display only.
+  const memberNames = (Array.isArray(members) ? members : [])
+    .map((m) => String(m).trim().slice(0, 100)).filter(Boolean).slice(0, MAX_MEMBERS);
+
   const courseId = user.courseId || (await Course.findOne().sort({ name: 1 }))?._id;
   const currentYear = await SchoolYear.findOne({ isCurrent: true }) || (await SchoolYear.findOne().sort({ name: -1 }));
 
   const research = await Research.create({
     title, abstract, keywords: keywords || [],
-    departmentId, courseId, schoolYearId: currentYear?._id,
-    studentIds: [user._id], memberNames, adviserId, panelistIds: [],
+    courseId, schoolYearId: currentYear?._id,
+    studentIds: [user._id, ...linked], invitedEmails: invited, memberNames, adviserId,
     status: 'Submitted', viewCount: 0, downloadCount: 0,
     proposalFiles: proposalFiles || [],
   });
@@ -60,47 +129,94 @@ const createResearch = async (req, res, next) => {
   await ResearchVersion.create({
     researchId: research._id, versionNumber: 1, title, abstract,
     fileUrl: mainDoc?.url, fileName: mainDoc?.name || fileName,
-    submittedBy: user._id, chapters: blankChapters(),
+    submittedBy: user._id, type: 'adviser_check', chapters: blankChapters(),
   });
 
-  await notify(adviserId, 'New Research Title Proposal', `Student group submitted a new Research Proposal: "${title}"`, 'info');
+  await notify(adviserId, 'New Research Title Proposal', `Student group submitted a new Research Proposal: "${title}"`, 'info', { researchId: research._id });
+  if (linked.length) {
+    await notifyMany(linked, 'You were added to a research group', `${user.name} added you to the group for "${title}".`, 'info', { researchId: research._id });
+  }
   await logAction(req, 'SUBMIT_PROPOSAL', `Student team submitted new Research Proposal Form: "${title}"`);
+  realtime.researchChanged(research);
 
-  res.status(201).json(research);
+  res.status(201).json(await researchView(research, user, true));
+};
+
+// The group leader (or a Coordinator/Admin) changes the group's members (requirement 6).
+const updateMembers = async (req, res, next) => {
+  const research = await Research.findById(req.params.id);
+  if (!research) return next(new AppError('Research not found', 404));
+  const leaderId = research.studentIds?.[0];
+  const isLeader = leaderId && String(leaderId) === String(req.user._id);
+  if (!isLeader && !isOverseer(req.user)) {
+    return next(new AppError('Only the group leader can change the group members.', 403));
+  }
+
+  const leader = leaderId ? await User.findById(leaderId) : null;
+  const { linked, invited } = await resolveMembers(req.body.memberEmails, leader, research._id);
+  const before = new Set((research.studentIds || []).map(String));
+  research.studentIds = [...(leaderId ? [leaderId] : []), ...linked];
+  research.invitedEmails = invited;
+  await research.save();
+
+  const added = linked.filter((id) => !before.has(String(id)));
+  if (added.length) {
+    await notifyMany(added, 'You were added to a research group', `You are now a member of the group for "${research.title}".`, 'info', { researchId: research._id });
+  }
+  await logAction(req, 'UPDATE_GROUP_MEMBERS', `Group members of "${research.title}" were updated.`);
+  realtime.researchChanged(research);
+  res.json(await researchView(research, req.user, true));
 };
 
 // Admin directly archives a manuscript into the repository (handleAddRepositoryPaper) —
 // distinct from createResearch: no student submitter, no version record, status is
 // set directly rather than starting the Submitted -> ... pipeline.
 const createArchivedResearch = async (req, res, next) => {
-  const { title, abstract, departmentId, courseId, schoolYearId, adviserId, keywords, status, proposalFiles } = req.body;
-  if (!title || !abstract || !departmentId || !courseId || !schoolYearId || !adviserId) {
-    return next(new AppError('title, abstract, departmentId, courseId, schoolYearId, and adviserId are required', 400));
+  const { title, abstract, courseId, schoolYearId, adviserId, keywords, status, proposalFiles } = req.body;
+  if (!title || !abstract || !courseId || !schoolYearId || !adviserId) {
+    return next(new AppError('title, abstract, courseId, schoolYearId, and adviserId are required', 400));
+  }
+  const course = await Course.findById(courseId).catch(() => null);
+  if (!course) return next(new AppError('Please choose a valid program.', 400));
+  if (req.body.departmentId && String(course.departmentId) !== String(req.body.departmentId)) {
+    return next(new AppError('That program does not belong to the chosen department.', 400));
   }
 
   const research = await Research.create({
-    title, abstract, departmentId, courseId, schoolYearId, adviserId,
-    keywords: keywords || [], studentIds: [], panelistIds: [],
+    title, abstract, courseId, schoolYearId, adviserId,
+    keywords: keywords || [], studentIds: [],
     proposalFiles: Array.isArray(proposalFiles) ? proposalFiles : [],
     status: status || 'Archived', viewCount: 0, downloadCount: 0,
   });
 
   await logAction(req, 'ADD_REPOSITORY_MANUSCRIPT', `Super Admin archived new manuscript: "${research.title}"`);
-  res.status(201).json(research);
+  realtime.researchChanged(research);
+  res.status(201).json(await researchView(research, req.user, true));
 };
 
-// Generic metadata update (title/abstract/keywords/etc.)
 const updateResearch = async (req, res, next) => {
   const research = await Research.findByIdAndUpdate(req.params.id, req.body, { returnDocument: 'after', runValidators: true });
   if (!research) return next(new AppError('Research not found', 404));
   await logAction(req, 'UPDATE_RESEARCH_METADATA', `Updated metadata for capstone: "${research.title}"`);
-  res.json(research);
+  realtime.researchChanged(research);
+  res.json(await researchView(research, req.user, true));
 };
 
+// Deleting a paper also deletes everything that belongs to it, so nothing is left pointing
+// at a paper that no longer exists (requirement 15).
 const deleteResearch = async (req, res, next) => {
   const research = await Research.findByIdAndDelete(req.params.id);
   if (!research) return next(new AppError('Research not found', 404));
+  const schedules = await Schedule.find({ researchId: research._id }).select('_id');
+  const versionIds = (await ResearchVersion.find({ researchId: research._id }).select('_id')).map((v) => v._id);
+  await Promise.all([
+    ResearchVersion.deleteMany({ researchId: research._id }),
+    ResearchComment.deleteMany({ $or: [{ versionId: { $in: versionIds } }, { researchId: research._id }] }),
+    Evaluation.deleteMany({ scheduleId: { $in: schedules.map((s) => s._id) } }),
+    Schedule.deleteMany({ researchId: research._id }),
+  ]);
   await logAction(req, 'DELETE_REPOSITORY_MANUSCRIPT', `Super Admin deleted manuscript of ID: ${req.params.id}`);
+  realtime.researchChanged(research);
   res.status(204).send();
 };
 
@@ -109,12 +225,28 @@ const approveManuscript = async (req, res, next) => {
   const { decision, feedback } = req.body; // decision: true|'Approve' | 'Revision' | 'Reject'
   const research = await Research.findById(req.params.id);
   if (!research) return next(new AppError('Research not found', 404));
+  if (req.user.role === 'adviser' && !isAdviser(req.user, research)) {
+    return next(new AppError('Only this paper’s adviser can approve it.', 403));
+  }
 
   const isApproved = decision === true || decision === 'Approve';
   const newStatus = isApproved ? 'Approved by Adviser' : 'Revision Required';
 
+  // The note is a comment on the newest version (every comment belongs to a version: requirement 9).
+  // It is checked before anything is saved, so a failed note never leaves a half-done decision.
+  const latest = await ResearchVersion.findOne({ researchId: research._id }).sort({ versionNumber: -1 });
+  if (feedback && !latest) return next(new AppError('This paper has no version to attach the note to.', 400));
+
   research.status = newStatus;
   await research.save();
+
+  let note = null;
+  if (feedback) {
+    note = await ResearchComment.create({
+      versionId: latest._id, authorId: req.user._id,
+      authorRole: req.user.role, chapter: 'general', text: String(feedback).trim(),
+    });
+  }
 
   await notifyMany(
     research.studentIds,
@@ -123,38 +255,37 @@ const approveManuscript = async (req, res, next) => {
       ? 'Your adviser approved your manuscript draft. Coordinator will lock defense date.'
       : 'Your adviser requested revisions on your chapters. Please check timelines.',
     isApproved ? 'success' : 'warning',
+    { researchId: research._id, versionId: latest?._id, commentId: note?._id },
   );
 
-  if (feedback) {
-    const ResearchComment = require('../models/ResearchComment');
-    await ResearchComment.create({
-      researchId: research._id, versionId: undefined, authorId: req.user._id,
-      authorName: req.user.name, authorRole: req.user.role, chapter: 'general', text: feedback,
-    });
-  }
-
   await logAction(req, isApproved ? 'APPROVE_MANUSCRIPT' : 'REQUEST_REVISIONS', `Research supervisor ${req.user.name} set status for ID ${research._id} to: ${newStatus}`);
-  res.json(research);
+  realtime.researchChanged(research);
+  if (note) realtime.commentsChanged(research);
+  res.json(await researchView(research, req.user, true));
 };
 
 // Coordinator Kanban board (handleUpdateResearchStatus)
 const updateStatus = async (req, res, next) => {
   const { status } = req.body;
   if (!status) return next(new AppError('status is required', 400));
-  const research = await Research.findByIdAndUpdate(req.params.id, { status }, { returnDocument: 'after' });
+  const research = await Research.findByIdAndUpdate(req.params.id, { status }, { returnDocument: 'after', runValidators: true });
   if (!research) return next(new AppError('Research not found', 404));
   await logAction(req, 'UPDATE_RESEARCH_STATUS', `Coordinator updated research status of ID ${research._id} to ${status}`);
-  res.json(research);
+  realtime.researchChanged(research);
+  res.json(await researchView(research, req.user, true));
 };
 
 // Coordinator reassigns adviser (handleUpdateResearchAdviser)
 const updateAdviser = async (req, res, next) => {
   const { adviserId } = req.body;
   if (!adviserId) return next(new AppError('adviserId is required', 400));
+  const adviser = await User.findById(adviserId).catch(() => null);
+  if (!adviser || !rolesOf(adviser).includes('adviser')) return next(new AppError('Please choose a valid adviser.', 400));
   const research = await Research.findByIdAndUpdate(req.params.id, { adviserId }, { returnDocument: 'after' });
   if (!research) return next(new AppError('Research not found', 404));
   await logAction(req, 'UPDATE_ADVISER', `Coordinator reassigned adviser ID ${adviserId} to research group ID ${research._id}`);
-  res.json(research);
+  realtime.researchChanged(research);
+  res.json(await researchView(research, req.user, true));
 };
 
 // Repository view/download counters (handleIncrementRepositoryCounts)
@@ -163,19 +294,23 @@ const incrementCounts = async (req, res, next) => {
   const field = type === 'download' ? { downloadCount: 1 } : { viewCount: 1 };
   const research = await Research.findByIdAndUpdate(req.params.id, { $inc: field }, { returnDocument: 'after' });
   if (!research) return next(new AppError('Research not found', 404));
-  res.json(research);
+  res.json(await researchView(research, req.user, await isConnected(req.user, research)));
 };
 
-// Student attachments (handleUpdateProposalFiles)
+// Student attachments (handleUpdateProposalFiles) — only the group's own members.
 const updateProposalFiles = async (req, res, next) => {
-  const { proposalFiles } = req.body;
-  const research = await Research.findByIdAndUpdate(req.params.id, { proposalFiles }, { returnDocument: 'after' });
+  const research = await Research.findById(req.params.id);
   if (!research) return next(new AppError('Research not found', 404));
+  if (!isMember(req.user, research)) return next(new AppError('Only the group’s members can change its files.', 403));
+  research.proposalFiles = req.body.proposalFiles;
+  await research.save();
   await logAction(req, 'UPDATE_PROPOSAL_FILES', `Student updated proposal files/attachments list for Research ID: ${research._id}`);
-  res.json(research);
+  realtime.researchChanged(research);
+  res.json(await researchView(research, req.user, true));
 };
 
 module.exports = {
   listResearch, getResearch, createResearch, createArchivedResearch, updateResearch, deleteResearch,
-  approveManuscript, updateStatus, updateAdviser, incrementCounts, updateProposalFiles,
+  approveManuscript, updateStatus, updateAdviser, incrementCounts, updateProposalFiles, updateMembers,
+  linkInvitedStudent,
 };

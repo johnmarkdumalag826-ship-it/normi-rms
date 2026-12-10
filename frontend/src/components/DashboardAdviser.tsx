@@ -6,8 +6,8 @@ import {
 import { User, Research, ResearchVersion, ResearchComment, Consultation, Schedule, Room } from '../types';
 import {
   Avatar, Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, Input, Modal, PageHeader, ResearchStatusBadge, Select,
-  StatusBadge, Table, chapterNames, chapterStatus, cx, defenseTypeLabels, formatDate, formatDateAndTime, formatDateLong,
-  formatDateTime, formatTime, type Column,
+  StatusBadge, Table, chapterNames, chapterStatus, consultationStatus, cx, defenseTypeLabels, formatDate, formatDateAndTime, formatDateLong,
+  formatDateTime, formatTime, type Column, hasRole,
 } from '../ui';
 
 interface DashboardAdviserProps {
@@ -25,7 +25,11 @@ interface DashboardAdviserProps {
   onApproveManuscript: (id: string, approve: boolean) => void;
   onAddConsultation: (cons: Consultation) => void;
   onApproveConsultation: (id: string) => void;
+  /** Which page of the adviser's menu is open (requirement 1). */
+  view?: AdviserView;
 }
+
+export type AdviserView = 'home' | 'groups' | 'consultations';
 
 type DetailTab = 'info' | 'versions' | 'schedule' | 'timeline';
 
@@ -41,6 +45,7 @@ interface ChapterRow { key: string; name: string; status: keyof typeof chapterSt
 export default function DashboardAdviser({
   user, researchList, versions, comments, consultations, schedules = [], rooms = [], users,
   departments = [], courses = [], onSelectResearch, onApproveManuscript, onAddConsultation, onApproveConsultation,
+  view = 'home',
 }: DashboardAdviserProps) {
 
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
@@ -168,7 +173,7 @@ export default function DashboardAdviser({
   // The steps a paper goes through, with the current one marked
   const getTimelineStages = (status: string) => {
     const stages = [
-      { id: 1, label: 'Title sent', desc: 'The group sent their research title and summary.', state: 'upcoming' },
+      { id: 1, label: 'Title sent', desc: 'The group sent their research title and abstract.', state: 'upcoming' },
       { id: 2, label: 'Adviser assigned', desc: 'You were chosen as the adviser.', state: 'upcoming' },
       { id: 3, label: 'Chapters written', desc: 'The group writes and uploads their chapters.', state: 'upcoming' },
       { id: 4, label: 'You review the chapters', desc: 'You read the chapters and give feedback.', state: 'upcoming' },
@@ -239,11 +244,50 @@ export default function DashboardAdviser({
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Your Student Groups"
-        subtitle="Read your students’ papers, give feedback, and approve them when they are ready."
+        title={view === 'groups' ? 'My Student Groups' : view === 'consultations' ? 'Consultations' : 'Adviser Home'}
+        subtitle={
+          view === 'groups' ? 'Choose a group to see its members, newest paper, defense and progress.'
+            : view === 'consultations' ? 'Your meetings with students. Approve a request or schedule a new meeting.'
+            : 'Read your students’ papers, give feedback, and approve them when they are ready.'
+        }
         action={<Button icon={Calendar} onClick={() => setShowConsultModal(true)}>Schedule a Meeting</Button>}
       />
 
+      {view === 'consultations' && (
+        <Card as="section" padded={false} aria-labelledby="consult-title">
+          <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
+            <h2 id="consult-title" className="flex items-center gap-2 text-base font-bold text-slate-900">
+              <Calendar className="h-5 w-5 text-blue-800" aria-hidden="true" />
+              Meetings
+            </h2>
+            <Badge tone="neutral">{myConsultations.length}</Badge>
+          </div>
+          {myConsultations.length === 0 ? (
+            <EmptyState icon={Calendar} title="No meetings yet" description="Use “Schedule a Meeting” to set one with a student." />
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {[...myConsultations].sort((a, b) => b.dateTime.localeCompare(a.dateTime)).map(c => (
+                <li key={c.id} className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-base font-semibold text-slate-900">{c.topic}</p>
+                    <p className="text-sm text-slate-700">
+                      {users.find(u => u.id === c.studentId)?.name ?? 'Student'} · {formatDateTime(c.dateTime)}
+                    </p>
+                    <StatusBadge info={consultationStatus[c.status]} />
+                  </div>
+                  {c.status === 'pending' && (
+                    <Button size="sm" icon={CheckCircle2} className="shrink-0" onClick={() => onApproveConsultation(c.id)}>
+                      Approve
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
+
+      {view === 'home' && (<>
       {/* What should I do next? */}
       <section aria-labelledby="adviser-next">
         <Card className={cx(waitingForReview.length > 0 ? 'border-blue-200 bg-blue-50' : 'border-emerald-200 bg-emerald-50')}>
@@ -302,9 +346,35 @@ export default function DashboardAdviser({
           </Card>
         ))}
       </dl>
+      </>)}
 
+      {view === 'home' && (
+          <Card as="section" aria-labelledby="activity-title">
+            <CardHeader title="Recent activity" icon={<Bell className="h-5 w-5" aria-hidden="true" />} />
+            {activityNotifications.length === 0 ? (
+              <p className="text-sm text-slate-600">Nothing new yet. New uploads and defense dates will show here.</p>
+            ) : (
+              <ul className="max-h-64 space-y-3 overflow-y-auto">
+                {activityNotifications.map(n => (
+                  <li key={n.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                    <p className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                      {n.type === 'success' ? <CheckCircle2 className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                        : n.type === 'warning' ? <MessageSquare className="h-4 w-4 text-amber-700" aria-hidden="true" />
+                        : <FileText className="h-4 w-4 text-blue-800" aria-hidden="true" />}
+                      {n.title}
+                    </p>
+                    <p className="mt-1 text-sm text-slate-700">{n.message}</p>
+                    <p className="mt-1 text-xs text-slate-600">{n.date}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+      )}
+
+      {view === 'groups' && (
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left: the groups and recent activity */}
+        {/* Left: the groups */}
         <div className="space-y-6 lg:col-span-4">
           <Card padded={false} as="section" aria-labelledby="groups-title">
             <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
@@ -343,28 +413,6 @@ export default function DashboardAdviser({
                     </li>
                   );
                 })}
-              </ul>
-            )}
-          </Card>
-
-          <Card as="section" aria-labelledby="activity-title">
-            <CardHeader title="Recent activity" icon={<Bell className="h-5 w-5" aria-hidden="true" />} />
-            {activityNotifications.length === 0 ? (
-              <p className="text-sm text-slate-600">Nothing new yet. New uploads and defense dates will show here.</p>
-            ) : (
-              <ul className="max-h-64 space-y-3 overflow-y-auto">
-                {activityNotifications.map(n => (
-                  <li key={n.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                    <p className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                      {n.type === 'success' ? <CheckCircle2 className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-                        : n.type === 'warning' ? <MessageSquare className="h-4 w-4 text-amber-700" aria-hidden="true" />
-                        : <FileText className="h-4 w-4 text-blue-800" aria-hidden="true" />}
-                      {n.title}
-                    </p>
-                    <p className="mt-1 text-sm text-slate-700">{n.message}</p>
-                    <p className="mt-1 text-xs text-slate-600">{n.date}</p>
-                  </li>
-                ))}
               </ul>
             )}
           </Card>
@@ -423,6 +471,15 @@ export default function DashboardAdviser({
                             <div className="min-w-0">
                               <p className="truncate text-sm font-semibold text-slate-900">{student.name}</p>
                               <p className="text-xs text-slate-600">{idx === 0 ? 'Group leader' : 'Group member'}</p>
+                            </div>
+                          </li>
+                        ))}
+                        {(selectedGroup.invitedEmails ?? []).map(email => (
+                          <li key={`invited-${email}`} className="flex items-center gap-3 rounded-lg border border-dashed border-slate-300 p-3">
+                            <Avatar name={email} size="md" />
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-semibold text-slate-900">{email}</p>
+                              <p className="text-xs text-slate-600">Not signed up yet</p>
                             </div>
                           </li>
                         ))}
@@ -593,6 +650,7 @@ export default function DashboardAdviser({
           )}
         </section>
       </div>
+      )}
 
       {/* Meeting pop-up */}
       <Modal
@@ -610,7 +668,7 @@ export default function DashboardAdviser({
         <form id="consult-form" onSubmit={handleConsultSubmit} className="space-y-5">
           <Select label="Student" required value={studentId} onChange={e => setStudentId(e.target.value)}>
             <option value="">Choose a student…</option>
-            {users.filter(u => u.role === 'student').map(s => (
+            {users.filter(u => hasRole(u, 'student')).map(s => (
               <option key={s.id} value={s.id}>{s.name}</option>
             ))}
           </Select>

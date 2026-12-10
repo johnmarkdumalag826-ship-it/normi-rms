@@ -12,7 +12,7 @@ export const listDirectory = (role?: UserRole): Promise<User[]> =>
 // approves or rejects the request (see api/auth.ts signUp, and updateUser's status field below).
 
 export const updateUser = (id: string, patch: Partial<{
-  status: User['status']; role: UserRole; name: string; avatar: string;
+  status: User['status']; role: UserRole; roles: UserRole[]; name: string; avatar: string;
   departmentId: string; courseId: string; phone: string; email: string;
 }>): Promise<User> => api.patch(`/users/${id}`, patch);
 

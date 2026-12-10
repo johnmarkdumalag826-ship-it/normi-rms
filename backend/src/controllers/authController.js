@@ -8,20 +8,12 @@ const AppError = require('../utils/AppError');
 const { logAction } = require('../utils/audit');
 const mailer = require('../utils/mailer');
 
-const signToken = (user) => jwt.sign({ id: user._id, role: user.role }, process.env.JWT_SECRET, { expiresIn: '7d' });
+const { actAs, rolesOf, publicUser } = require('../utils/userView');
 
-const sanitize = (user) => ({
-  id: user._id,
-  email: user.email,
-  name: user.name,
-  role: user.role,
-  avatar: user.avatar,
-  departmentId: user.departmentId,
-  courseId: user.courseId,
-  phone: user.phone,
-  status: user.status,
-  registeredAt: user.createdAt,
-});
+// The token remembers which role the person is acting as (requirement 1).
+const signToken = (user, role) => jwt.sign({ id: user._id, role }, process.env.JWT_SECRET, { expiresIn: '7d' });
+
+const sanitize = (user) => publicUser(user, user.role);
 
 const login = async (req, res, next) => {
   const { email, password } = req.body;
@@ -38,34 +30,64 @@ const login = async (req, res, next) => {
     return next(new AppError('This account has been suspended. Please contact the research office.', 403));
   }
 
+  // Everyone starts in their first role; they can switch from the menu if they hold more than one.
+  const role = rolesOf(user)[0];
+  actAs(user, role);
   await logAction(req, 'USER_LOGIN', 'User signed in.', user);
-  res.json({ user: sanitize(user), token: signToken(user) });
+  res.json({ user: await sanitize(user), token: signToken(user, role) });
+};
+
+// Switch which of your own roles you are acting as (requirement 1). A new token is issued, so the
+// server's permission checks follow the chosen role, not just the menu.
+const switchRole = async (req, res, next) => {
+  const { role } = req.body;
+  const roles = rolesOf(req.user);
+  if (!role || !roles.includes(role)) {
+    return next(new AppError('You do not have that role.', 403));
+  }
+  actAs(req.user, role);
+  await logAction(req, 'SWITCH_ROLE', `${req.user.name} is now acting as: ${role}.`);
+  res.json({ user: await sanitize(req.user), token: signToken(req.user, role) });
 };
 
 // Anyone can ask for an account, but it starts as "pending" and cannot sign in until an Admin approves it.
 // The Admin role can never be requested here: Admin accounts are made with the create-admin script.
-const SELF_SERVICE_ROLES = ['student', 'adviser', 'panelist', 'coordinator'];
+// A person registers either as a Student, or ticks one or more of Panel Member, Instructor (Adviser)
+// and Coordinator (requirements 2 and 4). One email is always one account (requirement 3).
+const STAFF_ROLES = User.COMBINABLE_ROLES; // adviser (shown as "Instructor / Adviser"), panelist, coordinator
 // Who must say which department they belong to when they register, and who must also say which
 // program: students and advisers pick both, a coordinator picks only the department.
 const NEEDS_DEPARTMENT = ['student', 'adviser', 'coordinator'];
 const NEEDS_PROGRAM = ['student', 'adviser'];
 
+// Accepts `roles: [...]`, or the older single `role`.
+const requestedRoles = (body) => {
+  const list = Array.isArray(body.roles) ? body.roles : body.role ? [body.role] : [];
+  return [...new Set(list.map(String))];
+};
+
 const register = async (req, res, next) => {
-  const { name, email, password, role, departmentId, courseId } = req.body;
-  if (!name || !email || !password || !role) {
-    return next(new AppError('Please fill in your name, email, password and role.', 400));
+  const { name, email, password, departmentId, courseId } = req.body;
+  const roles = requestedRoles(req.body);
+  if (!name || !email || !password || roles.length === 0) {
+    return next(new AppError('Please fill in your name, email and password, and choose a role.', 400));
   }
-  if (!SELF_SERVICE_ROLES.includes(role)) return next(new AppError('Please choose a valid role.', 400));
+  const validRoles = (roles.length === 1 && roles[0] === 'student') || roles.every((r) => STAFF_ROLES.includes(r));
+  if (!validRoles) {
+    return next(new AppError('Please choose Student, or one or more of Panel Member, Instructor and Coordinator.', 400));
+  }
   if (typeof password !== 'string' || password.length < 8) {
     return next(new AppError('Your password must be at least 8 characters long.', 400));
   }
   if (!/^\S+@\S+\.\S+$/.test(String(email))) return next(new AppError('Please enter a valid email address.', 400));
 
-  const existing = await User.findOne({ email: String(email).toLowerCase() });
-  if (existing) return next(new AppError('An account with this email already exists. Try signing in instead.', 409));
+  const existing = await User.findOne({ email: String(email).trim().toLowerCase() });
+  if (existing) {
+    return next(new AppError('An account with this email already exists. One person can have only one account. Try signing in instead, or ask the Admin to add a role to your account.', 409));
+  }
 
-  const needsDepartment = NEEDS_DEPARTMENT.includes(role);
-  const needsProgram = NEEDS_PROGRAM.includes(role);
+  const needsDepartment = roles.some((r) => NEEDS_DEPARTMENT.includes(r));
+  const needsProgram = roles.some((r) => NEEDS_PROGRAM.includes(r));
   if (needsDepartment) {
     if (!departmentId || (needsProgram && !courseId)) {
       return next(new AppError(needsProgram ? 'Please choose your department and program.' : 'Please choose your department.', 400));
@@ -80,17 +102,25 @@ const register = async (req, res, next) => {
     }
   }
 
+  // With a program, only the program is stored: its department is looked up from it (3NF).
   const user = await User.create({
-    name: String(name).trim(), email, password, role, status: 'pending',
-    ...(needsDepartment ? { departmentId } : {}),
-    ...(needsProgram ? { courseId } : {}),
+    name: String(name).trim(), email, password, roles, status: 'pending',
+    ...(needsProgram ? { courseId } : needsDepartment ? { departmentId } : {}),
   });
-  await logAction(req, 'USER_SIGN_UP', `${user.name} (${user.email}) registered as a ${role}.`, user);
+  actAs(user, roles[0]);
+  await logAction(req, 'USER_SIGN_UP', `${user.name} (${user.email}) registered as: ${roles.join(', ')}.`, user);
+
+  // A student who was already added to a research group by email joins that group now (requirement 6).
+  if (roles.includes('student')) {
+    const { linkInvitedStudent } = require('./researchController');
+    await linkInvitedStudent(user);
+  }
+
   res.status(201).json({ message: 'You are registered. You can sign in after an Admin approves your registration.' });
 };
 
 const me = async (req, res) => {
-  res.json({ user: sanitize(req.user) });
+  res.json({ user: await sanitize(req.user) });
 };
 
 const logout = async (req, res) => {
@@ -116,9 +146,10 @@ const changePassword = async (req, res, next) => {
 
   user.password = newPassword; // hashed automatically when saved
   await user.save();
+  actAs(user, req.user.role);
   await logAction(req, 'CHANGE_OWN_PASSWORD', `${user.name} changed their own password.`, user);
 
-  res.json({ user: sanitize(user) });
+  res.json({ user: await sanitize(user) });
 };
 
 // Anyone signed in can edit their own name and phone number this way — nothing that affects
@@ -136,7 +167,7 @@ const updateMe = async (req, res, next) => {
   await user.save();
   await logAction(req, 'UPDATE_OWN_PROFILE', `${user.name} updated their own profile.`, user);
 
-  res.json({ user: sanitize(user) });
+  res.json({ user: await sanitize(user) });
 };
 
 const RESET_CODE_TTL_MS = 15 * 60 * 1000;
@@ -213,4 +244,4 @@ const resetPassword = async (req, res, next) => {
   res.json({ message: 'Your password has been changed. You can now sign in.' });
 };
 
-module.exports = { login, register, me, logout, changePassword, updateMe, forgotPassword, resetPassword };
+module.exports = { login, switchRole, register, me, logout, changePassword, updateMe, forgotPassword, resetPassword };

@@ -1,0 +1,435 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2000 2430" width="2000" height="2430" font-family="Segoe UI, Arial, sans-serif">
+<defs>
+  <marker id="many" viewBox="0 0 16 16" refX="0" refY="8" markerWidth="16" markerHeight="16" orient="auto" markerUnits="userSpaceOnUse">
+    <path d="M0 1 L14 8 M0 15 L14 8 M0 8 L14 8" stroke="#334155" stroke-width="1.4" fill="none"/>
+  </marker>
+  <marker id="one" viewBox="0 0 16 16" refX="15" refY="8" markerWidth="16" markerHeight="16" orient="auto" markerUnits="userSpaceOnUse">
+    <path d="M6 1 L6 15 M10 1 L10 15" stroke="#334155" stroke-width="1.4" fill="none"/>
+  </marker>
+</defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="40" y="2380" font-size="15" font-weight="700" fill="#0f172a">NORMI RMS — database design (3NF)</text>
+<text x="40" y="2402" font-size="13" fill="#334155">Crow's foot = many, two bars = exactly one. Dashed = optional link. PK primary key, FK foreign key, UK unique. No lines cross.</text>
+<path d="M920 90 L520 90" fill="none" stroke="#334155" stroke-width="1.6" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="684" y="81" width="72" height="16" rx="3" fill="#ffffff"/>
+<text x="720" y="93" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">belongs to</text>
+<path d="M620 410 L620 150 L920 150" fill="none" stroke="#334155" stroke-width="1.6" stroke-dasharray="7 5" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="743.6" y="141" width="52.800000000000004" height="16" rx="3" fill="#ffffff"/>
+<text x="770" y="153" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">program</text>
+<path d="M480 410 L480 146" fill="none" stroke="#334155" stroke-width="1.6" stroke-dasharray="7 5" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="444" y="269" width="72" height="16" rx="3" fill="#ffffff"/>
+<text x="480" y="281" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">department</text>
+<path d="M1450 410 L1450 120 L1140 120" fill="none" stroke="#334155" stroke-width="1.6" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="1268.6" y="111" width="52.800000000000004" height="16" rx="3" fill="#ffffff"/>
+<text x="1295" y="123" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">program</text>
+<path d="M1560 410 L1560 250 L1740 250" fill="none" stroke="#334155" stroke-width="1.6" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="1610.8" y="241" width="78.4" height="16" rx="3" fill="#ffffff"/>
+<text x="1650" y="253" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">school year</text>
+<path d="M260 192 L370 192 L370 430 L450 430" fill="none" stroke="#334155" stroke-width="1.6" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="350" y="302" width="40" height="16" rx="3" fill="#ffffff"/>
+<text x="370" y="314" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">holds</text>
+<path d="M260 470 L450 470" fill="none" stroke="#334155" stroke-width="1.6" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="328.6" y="461" width="52.800000000000004" height="16" rx="3" fill="#ffffff"/>
+<text x="355" y="473" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">done by</text>
+<path d="M260 560 L450 560" fill="none" stroke="#334155" stroke-width="1.6" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="315.8" y="551" width="78.4" height="16" rx="3" fill="#ffffff"/>
+<text x="355" y="563" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">uploaded by</text>
+<path d="M260 760 L450 760" fill="none" stroke="#334155" stroke-width="1.6" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="328.6" y="751" width="52.800000000000004" height="16" rx="3" fill="#ffffff"/>
+<text x="355" y="763" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">adviser</text>
+<path d="M260 840 L450 840" fill="none" stroke="#334155" stroke-width="1.6" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="328.6" y="831" width="52.800000000000004" height="16" rx="3" fill="#ffffff"/>
+<text x="355" y="843" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">student</text>
+<path d="M260 1000 L410 1000 L410 880 L450 880" fill="none" stroke="#334155" stroke-width="1.6" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="292.6" y="991" width="84.80000000000001" height="16" rx="3" fill="#ffffff"/>
+<text x="335" y="1003" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">panel member</text>
+<path d="M920 430 L670 430" fill="none" stroke="#334155" stroke-width="1.6" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="768.6" y="421" width="52.800000000000004" height="16" rx="3" fill="#ffffff"/>
+<text x="795" y="433" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">student</text>
+<path d="M1140 430 L1390 430" fill="none" stroke="#334155" stroke-width="1.6" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="1254.6" y="421" width="20.8" height="16" rx="3" fill="#ffffff"/>
+<text x="1265" y="433" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">of</text>
+<path d="M1390 530 L670 530" fill="none" stroke="#334155" stroke-width="1.6" stroke-dasharray="7 5" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="1003.6" y="521" width="52.800000000000004" height="16" rx="3" fill="#ffffff"/>
+<text x="1030" y="533" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">adviser</text>
+<path d="M1740 460 L1610 460" fill="none" stroke="#334155" stroke-width="1.6" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="1639" y="451" width="72" height="16" rx="3" fill="#ffffff"/>
+<text x="1675" y="463" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">invited to</text>
+<path d="M1740 580 L1610 580" fill="none" stroke="#334155" stroke-width="1.6" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="1642.2" y="571" width="65.6" height="16" rx="3" fill="#ffffff"/>
+<text x="1675" y="583" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">sent with</text>
+<path d="M1140 620 L1390 620" fill="none" stroke="#334155" stroke-width="1.6" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="1229" y="611" width="72" height="16" rx="3" fill="#ffffff"/>
+<text x="1265" y="623" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">version of</text>
+<path d="M920 620 L670 620" fill="none" stroke="#334155" stroke-width="1.6" stroke-dasharray="7 5" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="768.6" y="611" width="52.800000000000004" height="16" rx="3" fill="#ffffff"/>
+<text x="795" y="623" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">sent by</text>
+<path d="M1160 760 L1140 760" fill="none" stroke="#334155" stroke-width="1.6" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="1139.6" y="751" width="20.8" height="16" rx="3" fill="#ffffff"/>
+<text x="1150" y="763" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">of</text>
+<path d="M1030 960 L1030 862" fill="none" stroke="#334155" stroke-width="1.6" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="1019.6" y="902" width="20.8" height="16" rx="3" fill="#ffffff"/>
+<text x="1030" y="914" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">on</text>
+<path d="M920 1100 L660 1100 L660 900" fill="none" stroke="#334155" stroke-width="1.6" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="766.8" y="1091" width="46.400000000000006" height="16" rx="3" fill="#ffffff"/>
+<text x="790" y="1103" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">author</text>
+<path d="M1030 1330 L1030 1242" fill="none" stroke="#334155" stroke-width="1.6" stroke-dasharray="7 5" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="1010" y="1277" width="40" height="16" rx="3" fill="#ffffff"/>
+<text x="1030" y="1289" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">about</text>
+<path d="M1140 1400 L1260 1400 L1260 900 L1100 900 L1100 862" fill="none" stroke="#334155" stroke-width="1.6" stroke-dasharray="7 5" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="1240" y="1141" width="40" height="16" rx="3" fill="#ffffff"/>
+<text x="1260" y="1153" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">about</text>
+<path d="M1140 1500 L1550 1500 L1550 714" fill="none" stroke="#334155" stroke-width="1.6" stroke-dasharray="7 5" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="1530" y="1098" width="40" height="16" rx="3" fill="#ffffff"/>
+<text x="1550" y="1110" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">about</text>
+<path d="M920 1500 L630 1500 L630 900" fill="none" stroke="#334155" stroke-width="1.6" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="616.4" y="1191" width="27.200000000000003" height="16" rx="3" fill="#ffffff"/>
+<text x="630" y="1203" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">for</text>
+<path d="M660 1660 L595 1660 L595 900" fill="none" stroke="#334155" stroke-width="1.6" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="552.6" y="1271" width="84.80000000000001" height="16" rx="3" fill="#ffffff"/>
+<text x="595" y="1283" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">panel member</text>
+<path d="M880 1680 L980 1680 L980 1780" fill="none" stroke="#334155" stroke-width="1.6" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="903.6" y="1671" width="52.800000000000004" height="16" rx="3" fill="#ffffff"/>
+<text x="930" y="1683" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">sits on</text>
+<path d="M920 1900 L560 1900 L560 900" fill="none" stroke="#334155" stroke-width="1.6" stroke-dasharray="7 5" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="482.4" y="1391" width="155.20000000000002" height="16" rx="3" fill="#ffffff"/>
+<text x="560" y="1403" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">student (title hearing)</text>
+<path d="M1140 1850 L1650 1850 L1650 690 L1610 690" fill="none" stroke="#334155" stroke-width="1.6" stroke-dasharray="7 5" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="1614" y="1261" width="72" height="16" rx="3" fill="#ffffff"/>
+<text x="1650" y="1273" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">defense of</text>
+<path d="M1100 2018 L1100 2130 L1250 2130" fill="none" stroke="#334155" stroke-width="1.6" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="1164.6" y="2121" width="20.8" height="16" rx="3" fill="#ffffff"/>
+<text x="1175" y="2133" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">in</text>
+<path d="M880 2120 L1030 2120 L1030 2018" fill="none" stroke="#334155" stroke-width="1.6" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="931.8" y="2111" width="46.400000000000006" height="16" rx="3" fill="#ffffff"/>
+<text x="955" y="2123" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">scores</text>
+<path d="M660 2200 L525 2200 L525 900" fill="none" stroke="#334155" stroke-width="1.6" marker-start="url(#many)" marker-end="url(#one)"/>
+<rect x="482.6" y="1541" width="84.80000000000001" height="16" rx="3" fill="#ffffff"/>
+<text x="525" y="1553" font-size="11.5" text-anchor="middle" fill="#475569" font-style="italic">panel member</text>
+<path d="M1140 1010 C1210 1010 1210 1070 1140 1070" fill="none" stroke="#334155" stroke-width="1.6" stroke-dasharray="7 5" marker-start="url(#many)" marker-end="url(#one)"/>
+<text x="1196" y="1044" font-size="11.5" fill="#475569" font-style="italic">reply to</text>
+<g>
+<rect x="300" y="40" width="220" height="106" rx="6" fill="#f8fafc" stroke="#1e3a8a" stroke-width="1.6"/>
+<path d="M300 46 a6 6 0 0 1 6 -6 h208 a6 6 0 0 1 6 6 v24 h-220 z" fill="#1e3a8a"/>
+<text x="410" y="60" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">DEPARTMENT</text>
+<text x="308" y="87" font-size="10.5" font-weight="700" fill="#b45309">PK</text>
+<text x="356" y="87" font-size="12.5" fill="#0f172a">id</text>
+<text x="308" y="109" font-size="10.5" font-weight="700" fill="#047857">UK</text>
+<text x="356" y="109" font-size="12.5" fill="#0f172a">name</text>
+<text x="308" y="131" font-size="10.5" font-weight="700" fill="#047857">UK</text>
+<text x="356" y="131" font-size="12.5" fill="#0f172a">code</text>
+</g>
+<g>
+<rect x="920" y="60" width="220" height="128" rx="6" fill="#f8fafc" stroke="#1e3a8a" stroke-width="1.6"/>
+<path d="M920 66 a6 6 0 0 1 6 -6 h208 a6 6 0 0 1 6 6 v24 h-220 z" fill="#1e3a8a"/>
+<text x="1030" y="80" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">COURSE</text>
+<text x="928" y="107" font-size="10.5" font-weight="700" fill="#b45309">PK</text>
+<text x="976" y="107" font-size="12.5" fill="#0f172a">id</text>
+<text x="928" y="129" font-size="10.5" font-weight="700" fill="#1d4ed8">FK</text>
+<text x="976" y="129" font-size="12.5" fill="#0f172a">departmentId</text>
+<text x="976" y="151" font-size="12.5" fill="#0f172a">name</text>
+<text x="976" y="173" font-size="12.5" fill="#0f172a">code</text>
+</g>
+<g>
+<rect x="1740" y="200" width="220" height="106" rx="6" fill="#f8fafc" stroke="#1e3a8a" stroke-width="1.6"/>
+<path d="M1740 206 a6 6 0 0 1 6 -6 h208 a6 6 0 0 1 6 6 v24 h-220 z" fill="#1e3a8a"/>
+<text x="1850" y="220" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">SCHOOL_YEAR</text>
+<text x="1748" y="247" font-size="10.5" font-weight="700" fill="#b45309">PK</text>
+<text x="1796" y="247" font-size="12.5" fill="#0f172a">id</text>
+<text x="1748" y="269" font-size="10.5" font-weight="700" fill="#047857">UK</text>
+<text x="1796" y="269" font-size="12.5" fill="#0f172a">name</text>
+<text x="1796" y="291" font-size="12.5" fill="#0f172a">isCurrent</text>
+</g>
+<g>
+<rect x="40" y="150" width="220" height="84" rx="6" fill="#f8fafc" stroke="#1e3a8a" stroke-width="1.6"/>
+<path d="M40 156 a6 6 0 0 1 6 -6 h208 a6 6 0 0 1 6 6 v24 h-220 z" fill="#1e3a8a"/>
+<text x="150" y="170" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">USER_ROLE</text>
+<text x="48" y="197" font-size="10.5" font-weight="700" fill="#b45309">PK,FK</text>
+<text x="96" y="197" font-size="12.5" fill="#0f172a">userId</text>
+<text x="48" y="219" font-size="10.5" font-weight="700" fill="#b45309">PK</text>
+<text x="96" y="219" font-size="12.5" fill="#0f172a">role</text>
+</g>
+<g>
+<rect x="40" y="270" width="220" height="216" rx="6" fill="#f8fafc" stroke="#1e3a8a" stroke-width="1.6"/>
+<path d="M40 276 a6 6 0 0 1 6 -6 h208 a6 6 0 0 1 6 6 v24 h-220 z" fill="#1e3a8a"/>
+<text x="150" y="290" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">AUDIT_LOG</text>
+<text x="48" y="317" font-size="10.5" font-weight="700" fill="#b45309">PK</text>
+<text x="96" y="317" font-size="12.5" fill="#0f172a">id</text>
+<text x="48" y="339" font-size="10.5" font-weight="700" fill="#1d4ed8">FK</text>
+<text x="96" y="339" font-size="12.5" fill="#0f172a">userId</text>
+<text x="96" y="361" font-size="12.5" fill="#0f172a">userName (kept on purpose)</text>
+<text x="96" y="383" font-size="12.5" fill="#0f172a">role</text>
+<text x="96" y="405" font-size="12.5" fill="#0f172a">action</text>
+<text x="96" y="427" font-size="12.5" fill="#0f172a">details</text>
+<text x="96" y="449" font-size="12.5" fill="#0f172a">ipAddress</text>
+<text x="96" y="471" font-size="12.5" fill="#0f172a">createdAt</text>
+</g>
+<g>
+<rect x="40" y="510" width="220" height="172" rx="6" fill="#f8fafc" stroke="#1e3a8a" stroke-width="1.6"/>
+<path d="M40 516 a6 6 0 0 1 6 -6 h208 a6 6 0 0 1 6 6 v24 h-220 z" fill="#1e3a8a"/>
+<text x="150" y="530" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">UPLOADED_FILE</text>
+<text x="48" y="557" font-size="10.5" font-weight="700" fill="#b45309">PK</text>
+<text x="96" y="557" font-size="12.5" fill="#0f172a">id</text>
+<text x="48" y="579" font-size="10.5" font-weight="700" fill="#047857">UK</text>
+<text x="96" y="579" font-size="12.5" fill="#0f172a">filename</text>
+<text x="96" y="601" font-size="12.5" fill="#0f172a">originalName</text>
+<text x="96" y="623" font-size="12.5" fill="#0f172a">size</text>
+<text x="48" y="645" font-size="10.5" font-weight="700" fill="#1d4ed8">FK</text>
+<text x="96" y="645" font-size="12.5" fill="#0f172a">uploadedBy</text>
+<text x="96" y="667" font-size="12.5" fill="#0f172a">createdAt</text>
+</g>
+<g>
+<rect x="40" y="720" width="220" height="194" rx="6" fill="#f8fafc" stroke="#1e3a8a" stroke-width="1.6"/>
+<path d="M40 726 a6 6 0 0 1 6 -6 h208 a6 6 0 0 1 6 6 v24 h-220 z" fill="#1e3a8a"/>
+<text x="150" y="740" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">CONSULTATION</text>
+<text x="48" y="767" font-size="10.5" font-weight="700" fill="#b45309">PK</text>
+<text x="96" y="767" font-size="12.5" fill="#0f172a">id</text>
+<text x="48" y="789" font-size="10.5" font-weight="700" fill="#1d4ed8">FK</text>
+<text x="96" y="789" font-size="12.5" fill="#0f172a">adviserId</text>
+<text x="48" y="811" font-size="10.5" font-weight="700" fill="#1d4ed8">FK</text>
+<text x="96" y="811" font-size="12.5" fill="#0f172a">studentId</text>
+<text x="96" y="833" font-size="12.5" fill="#0f172a">dateTime</text>
+<text x="96" y="855" font-size="12.5" fill="#0f172a">topic</text>
+<text x="96" y="877" font-size="12.5" fill="#0f172a">status</text>
+<text x="96" y="899" font-size="12.5" fill="#0f172a">meetLink</text>
+</g>
+<g>
+<rect x="40" y="950" width="220" height="172" rx="6" fill="#f8fafc" stroke="#1e3a8a" stroke-width="1.6"/>
+<path d="M40 956 a6 6 0 0 1 6 -6 h208 a6 6 0 0 1 6 6 v24 h-220 z" fill="#1e3a8a"/>
+<text x="150" y="970" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">PANEL_AVAILABILITY</text>
+<text x="48" y="997" font-size="10.5" font-weight="700" fill="#b45309">PK</text>
+<text x="96" y="997" font-size="12.5" fill="#0f172a">id</text>
+<text x="48" y="1019" font-size="10.5" font-weight="700" fill="#1d4ed8">FK</text>
+<text x="96" y="1019" font-size="12.5" fill="#0f172a">panelistId</text>
+<text x="96" y="1041" font-size="12.5" fill="#0f172a">dayOfWeek</text>
+<text x="96" y="1063" font-size="12.5" fill="#0f172a">startTime</text>
+<text x="96" y="1085" font-size="12.5" fill="#0f172a">endTime</text>
+<text x="96" y="1107" font-size="12.5" fill="#0f172a">isAvailable</text>
+</g>
+<g>
+<rect x="40" y="1300" width="220" height="194" rx="6" fill="#f8fafc" stroke="#1e3a8a" stroke-width="1.6"/>
+<path d="M40 1306 a6 6 0 0 1 6 -6 h208 a6 6 0 0 1 6 6 v24 h-220 z" fill="#1e3a8a"/>
+<text x="150" y="1320" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">ANNOUNCEMENT</text>
+<text x="48" y="1347" font-size="10.5" font-weight="700" fill="#b45309">PK</text>
+<text x="96" y="1347" font-size="12.5" fill="#0f172a">id</text>
+<text x="96" y="1369" font-size="12.5" fill="#0f172a">title</text>
+<text x="96" y="1391" font-size="12.5" fill="#0f172a">content</text>
+<text x="96" y="1413" font-size="12.5" fill="#0f172a">authorName</text>
+<text x="96" y="1435" font-size="12.5" fill="#0f172a">category</text>
+<text x="96" y="1457" font-size="12.5" fill="#0f172a">isPinned</text>
+<text x="96" y="1479" font-size="12.5" fill="#0f172a">createdAt</text>
+</g>
+<g>
+<rect x="40" y="1560" width="220" height="84" rx="6" fill="#f8fafc" stroke="#1e3a8a" stroke-width="1.6"/>
+<path d="M40 1566 a6 6 0 0 1 6 -6 h208 a6 6 0 0 1 6 6 v24 h-220 z" fill="#1e3a8a"/>
+<text x="150" y="1580" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">DEFENSE_TYPE</text>
+<text x="48" y="1607" font-size="10.5" font-weight="700" fill="#b45309">PK</text>
+<text x="96" y="1607" font-size="12.5" fill="#0f172a">id</text>
+<text x="48" y="1629" font-size="10.5" font-weight="700" fill="#047857">UK</text>
+<text x="96" y="1629" font-size="12.5" fill="#0f172a">name</text>
+</g>
+<g>
+<rect x="450" y="410" width="220" height="490" rx="6" fill="#f8fafc" stroke="#1e3a8a" stroke-width="1.6"/>
+<path d="M450 416 a6 6 0 0 1 6 -6 h208 a6 6 0 0 1 6 6 v24 h-220 z" fill="#1e3a8a"/>
+<text x="560" y="430" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">USER</text>
+<text x="458" y="457" font-size="10.5" font-weight="700" fill="#b45309">PK</text>
+<text x="506" y="457" font-size="12.5" fill="#0f172a">id</text>
+<text x="458" y="479" font-size="10.5" font-weight="700" fill="#047857">UK</text>
+<text x="506" y="479" font-size="12.5" fill="#0f172a">email</text>
+<text x="506" y="501" font-size="12.5" fill="#0f172a">password (hashed)</text>
+<text x="506" y="523" font-size="12.5" fill="#0f172a">name</text>
+<text x="506" y="545" font-size="12.5" fill="#0f172a">avatar</text>
+<text x="506" y="567" font-size="12.5" fill="#0f172a">phone</text>
+<text x="506" y="589" font-size="12.5" fill="#0f172a">status</text>
+<text x="458" y="611" font-size="10.5" font-weight="700" fill="#1d4ed8">FK</text>
+<text x="506" y="611" font-size="12.5" fill="#0f172a">courseId (program)</text>
+<text x="458" y="633" font-size="10.5" font-weight="700" fill="#1d4ed8">FK</text>
+<text x="506" y="633" font-size="12.5" fill="#0f172a">departmentId</text>
+<text x="506" y="655" font-size="12.5" fill="#0f172a">   (only with no program)</text>
+<text x="506" y="677" font-size="12.5" fill="#0f172a">resetCode (hashed)</text>
+<text x="506" y="699" font-size="12.5" fill="#0f172a">resetCodeExpires</text>
+<text x="506" y="721" font-size="12.5" fill="#0f172a">resetCodeAttempts</text>
+<text x="506" y="743" font-size="12.5" fill="#0f172a">createdAt</text>
+</g>
+<g>
+<rect x="920" y="380" width="220" height="106" rx="6" fill="#f8fafc" stroke="#1e3a8a" stroke-width="1.6"/>
+<path d="M920 386 a6 6 0 0 1 6 -6 h208 a6 6 0 0 1 6 6 v24 h-220 z" fill="#1e3a8a"/>
+<text x="1030" y="400" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">RESEARCH_MEMBER</text>
+<text x="928" y="427" font-size="10.5" font-weight="700" fill="#b45309">PK,FK</text>
+<text x="976" y="427" font-size="12.5" fill="#0f172a">researchId</text>
+<text x="928" y="449" font-size="10.5" font-weight="700" fill="#b45309">PK,FK</text>
+<text x="976" y="449" font-size="12.5" fill="#0f172a">userId</text>
+<text x="976" y="471" font-size="12.5" fill="#0f172a">position (1 = leader)</text>
+</g>
+<g>
+<rect x="1390" y="410" width="220" height="304" rx="6" fill="#f8fafc" stroke="#1e3a8a" stroke-width="1.6"/>
+<path d="M1390 416 a6 6 0 0 1 6 -6 h208 a6 6 0 0 1 6 6 v24 h-220 z" fill="#1e3a8a"/>
+<text x="1500" y="430" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">RESEARCH</text>
+<text x="1398" y="457" font-size="10.5" font-weight="700" fill="#b45309">PK</text>
+<text x="1446" y="457" font-size="12.5" fill="#0f172a">id</text>
+<text x="1446" y="479" font-size="12.5" fill="#0f172a">title</text>
+<text x="1446" y="501" font-size="12.5" fill="#0f172a">abstract</text>
+<text x="1398" y="523" font-size="10.5" font-weight="700" fill="#1d4ed8">FK</text>
+<text x="1446" y="523" font-size="12.5" fill="#0f172a">courseId</text>
+<text x="1398" y="545" font-size="10.5" font-weight="700" fill="#1d4ed8">FK</text>
+<text x="1446" y="545" font-size="12.5" fill="#0f172a">schoolYearId</text>
+<text x="1398" y="567" font-size="10.5" font-weight="700" fill="#1d4ed8">FK</text>
+<text x="1446" y="567" font-size="12.5" fill="#0f172a">adviserId</text>
+<text x="1446" y="589" font-size="12.5" fill="#0f172a">status</text>
+<text x="1446" y="611" font-size="12.5" fill="#0f172a">keywords</text>
+<text x="1446" y="633" font-size="12.5" fill="#0f172a">viewCount</text>
+<text x="1446" y="655" font-size="12.5" fill="#0f172a">downloadCount</text>
+<text x="1446" y="677" font-size="12.5" fill="#0f172a">createdAt</text>
+<text x="1446" y="699" font-size="12.5" fill="#0f172a">updatedAt</text>
+</g>
+<g>
+<rect x="1740" y="410" width="220" height="84" rx="6" fill="#f8fafc" stroke="#1e3a8a" stroke-width="1.6"/>
+<path d="M1740 416 a6 6 0 0 1 6 -6 h208 a6 6 0 0 1 6 6 v24 h-220 z" fill="#1e3a8a"/>
+<text x="1850" y="430" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">RESEARCH_INVITE</text>
+<text x="1748" y="457" font-size="10.5" font-weight="700" fill="#b45309">PK,FK</text>
+<text x="1796" y="457" font-size="12.5" fill="#0f172a">researchId</text>
+<text x="1748" y="479" font-size="10.5" font-weight="700" fill="#b45309">PK</text>
+<text x="1796" y="479" font-size="12.5" fill="#0f172a">email</text>
+</g>
+<g>
+<rect x="1740" y="530" width="220" height="194" rx="6" fill="#f8fafc" stroke="#1e3a8a" stroke-width="1.6"/>
+<path d="M1740 536 a6 6 0 0 1 6 -6 h208 a6 6 0 0 1 6 6 v24 h-220 z" fill="#1e3a8a"/>
+<text x="1850" y="550" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">PROPOSAL_FILE</text>
+<text x="1748" y="577" font-size="10.5" font-weight="700" fill="#b45309">PK</text>
+<text x="1796" y="577" font-size="12.5" fill="#0f172a">id</text>
+<text x="1748" y="599" font-size="10.5" font-weight="700" fill="#1d4ed8">FK</text>
+<text x="1796" y="599" font-size="12.5" fill="#0f172a">researchId</text>
+<text x="1796" y="621" font-size="12.5" fill="#0f172a">name</text>
+<text x="1796" y="643" font-size="12.5" fill="#0f172a">url</text>
+<text x="1796" y="665" font-size="12.5" fill="#0f172a">size</text>
+<text x="1796" y="687" font-size="12.5" fill="#0f172a">category</text>
+<text x="1796" y="709" font-size="12.5" fill="#0f172a">uploadedAt</text>
+</g>
+<g>
+<rect x="920" y="580" width="220" height="282" rx="6" fill="#f8fafc" stroke="#1e3a8a" stroke-width="1.6"/>
+<path d="M920 586 a6 6 0 0 1 6 -6 h208 a6 6 0 0 1 6 6 v24 h-220 z" fill="#1e3a8a"/>
+<text x="1030" y="600" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">RESEARCH_VERSION</text>
+<text x="928" y="627" font-size="10.5" font-weight="700" fill="#b45309">PK</text>
+<text x="976" y="627" font-size="12.5" fill="#0f172a">id</text>
+<text x="928" y="649" font-size="10.5" font-weight="700" fill="#1d4ed8">FK</text>
+<text x="976" y="649" font-size="12.5" fill="#0f172a">researchId</text>
+<text x="976" y="671" font-size="12.5" fill="#0f172a">versionNumber</text>
+<text x="976" y="693" font-size="12.5" fill="#0f172a">type</text>
+<text x="976" y="715" font-size="12.5" fill="#0f172a">title</text>
+<text x="976" y="737" font-size="12.5" fill="#0f172a">abstract</text>
+<text x="976" y="759" font-size="12.5" fill="#0f172a">fileUrl</text>
+<text x="976" y="781" font-size="12.5" fill="#0f172a">fileName</text>
+<text x="976" y="803" font-size="12.5" fill="#0f172a">annotatedFileUrl</text>
+<text x="928" y="825" font-size="10.5" font-weight="700" fill="#1d4ed8">FK</text>
+<text x="976" y="825" font-size="12.5" fill="#0f172a">submittedBy</text>
+<text x="976" y="847" font-size="12.5" fill="#0f172a">submittedAt</text>
+</g>
+<g>
+<rect x="1160" y="700" width="220" height="150" rx="6" fill="#f8fafc" stroke="#1e3a8a" stroke-width="1.6"/>
+<path d="M1160 706 a6 6 0 0 1 6 -6 h208 a6 6 0 0 1 6 6 v24 h-220 z" fill="#1e3a8a"/>
+<text x="1270" y="720" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">CHAPTER_REVIEW</text>
+<text x="1168" y="747" font-size="10.5" font-weight="700" fill="#b45309">PK,FK</text>
+<text x="1216" y="747" font-size="12.5" fill="#0f172a">versionId</text>
+<text x="1168" y="769" font-size="10.5" font-weight="700" fill="#b45309">PK</text>
+<text x="1216" y="769" font-size="12.5" fill="#0f172a">chapter</text>
+<text x="1216" y="791" font-size="12.5" fill="#0f172a">status</text>
+<text x="1216" y="813" font-size="12.5" fill="#0f172a">feedback</text>
+<text x="1216" y="835" font-size="12.5" fill="#0f172a">lastUpdated</text>
+</g>
+<g>
+<rect x="920" y="960" width="220" height="282" rx="6" fill="#f8fafc" stroke="#1e3a8a" stroke-width="1.6"/>
+<path d="M920 966 a6 6 0 0 1 6 -6 h208 a6 6 0 0 1 6 6 v24 h-220 z" fill="#1e3a8a"/>
+<text x="1030" y="980" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">RESEARCH_COMMENT</text>
+<text x="928" y="1007" font-size="10.5" font-weight="700" fill="#b45309">PK</text>
+<text x="976" y="1007" font-size="12.5" fill="#0f172a">id</text>
+<text x="928" y="1029" font-size="10.5" font-weight="700" fill="#1d4ed8">FK</text>
+<text x="976" y="1029" font-size="12.5" fill="#0f172a">versionId</text>
+<text x="928" y="1051" font-size="10.5" font-weight="700" fill="#1d4ed8">FK</text>
+<text x="976" y="1051" font-size="12.5" fill="#0f172a">parentId</text>
+<text x="928" y="1073" font-size="10.5" font-weight="700" fill="#1d4ed8">FK</text>
+<text x="976" y="1073" font-size="12.5" fill="#0f172a">authorId</text>
+<text x="976" y="1095" font-size="12.5" fill="#0f172a">authorRole</text>
+<text x="976" y="1117" font-size="12.5" fill="#0f172a">chapter</text>
+<text x="976" y="1139" font-size="12.5" fill="#0f172a">text</text>
+<text x="976" y="1161" font-size="12.5" fill="#0f172a">anchor</text>
+<text x="976" y="1183" font-size="12.5" fill="#0f172a">resolved</text>
+<text x="928" y="1205" font-size="10.5" font-weight="700" fill="#1d4ed8">FK</text>
+<text x="976" y="1205" font-size="12.5" fill="#0f172a">resolvedBy</text>
+<text x="976" y="1227" font-size="12.5" fill="#0f172a">commentAt</text>
+</g>
+<g>
+<rect x="920" y="1330" width="220" height="260" rx="6" fill="#f8fafc" stroke="#1e3a8a" stroke-width="1.6"/>
+<path d="M920 1336 a6 6 0 0 1 6 -6 h208 a6 6 0 0 1 6 6 v24 h-220 z" fill="#1e3a8a"/>
+<text x="1030" y="1350" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">SYSTEM_NOTIFICATION</text>
+<text x="928" y="1377" font-size="10.5" font-weight="700" fill="#b45309">PK</text>
+<text x="976" y="1377" font-size="12.5" fill="#0f172a">id</text>
+<text x="928" y="1399" font-size="10.5" font-weight="700" fill="#1d4ed8">FK</text>
+<text x="976" y="1399" font-size="12.5" fill="#0f172a">userId</text>
+<text x="976" y="1421" font-size="12.5" fill="#0f172a">title</text>
+<text x="976" y="1443" font-size="12.5" fill="#0f172a">message</text>
+<text x="976" y="1465" font-size="12.5" fill="#0f172a">type</text>
+<text x="976" y="1487" font-size="12.5" fill="#0f172a">read</text>
+<text x="928" y="1509" font-size="10.5" font-weight="700" fill="#1d4ed8">FK</text>
+<text x="976" y="1509" font-size="12.5" fill="#0f172a">researchId</text>
+<text x="928" y="1531" font-size="10.5" font-weight="700" fill="#1d4ed8">FK</text>
+<text x="976" y="1531" font-size="12.5" fill="#0f172a">versionId</text>
+<text x="928" y="1553" font-size="10.5" font-weight="700" fill="#1d4ed8">FK</text>
+<text x="976" y="1553" font-size="12.5" fill="#0f172a">commentId</text>
+<text x="976" y="1575" font-size="12.5" fill="#0f172a">createdAt</text>
+</g>
+<g>
+<rect x="660" y="1620" width="220" height="84" rx="6" fill="#f8fafc" stroke="#1e3a8a" stroke-width="1.6"/>
+<path d="M660 1626 a6 6 0 0 1 6 -6 h208 a6 6 0 0 1 6 6 v24 h-220 z" fill="#1e3a8a"/>
+<text x="770" y="1640" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">SCHEDULE_PANEL</text>
+<text x="668" y="1667" font-size="10.5" font-weight="700" fill="#b45309">PK,FK</text>
+<text x="716" y="1667" font-size="12.5" fill="#0f172a">scheduleId</text>
+<text x="668" y="1689" font-size="10.5" font-weight="700" fill="#b45309">PK,FK</text>
+<text x="716" y="1689" font-size="12.5" fill="#0f172a">userId</text>
+</g>
+<g>
+<rect x="920" y="1780" width="220" height="238" rx="6" fill="#f8fafc" stroke="#1e3a8a" stroke-width="1.6"/>
+<path d="M920 1786 a6 6 0 0 1 6 -6 h208 a6 6 0 0 1 6 6 v24 h-220 z" fill="#1e3a8a"/>
+<text x="1030" y="1800" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">SCHEDULE</text>
+<text x="928" y="1827" font-size="10.5" font-weight="700" fill="#b45309">PK</text>
+<text x="976" y="1827" font-size="12.5" fill="#0f172a">id</text>
+<text x="928" y="1849" font-size="10.5" font-weight="700" fill="#1d4ed8">FK</text>
+<text x="976" y="1849" font-size="12.5" fill="#0f172a">researchId</text>
+<text x="928" y="1871" font-size="10.5" font-weight="700" fill="#1d4ed8">FK</text>
+<text x="976" y="1871" font-size="12.5" fill="#0f172a">studentId</text>
+<text x="928" y="1893" font-size="10.5" font-weight="700" fill="#1d4ed8">FK</text>
+<text x="976" y="1893" font-size="12.5" fill="#0f172a">roomId</text>
+<text x="976" y="1915" font-size="12.5" fill="#0f172a">date</text>
+<text x="976" y="1937" font-size="12.5" fill="#0f172a">startTime</text>
+<text x="976" y="1959" font-size="12.5" fill="#0f172a">endTime</text>
+<text x="976" y="1981" font-size="12.5" fill="#0f172a">type</text>
+<text x="976" y="2003" font-size="12.5" fill="#0f172a">status</text>
+</g>
+<g>
+<rect x="660" y="2080" width="220" height="260" rx="6" fill="#f8fafc" stroke="#1e3a8a" stroke-width="1.6"/>
+<path d="M660 2086 a6 6 0 0 1 6 -6 h208 a6 6 0 0 1 6 6 v24 h-220 z" fill="#1e3a8a"/>
+<text x="770" y="2100" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">EVALUATION</text>
+<text x="668" y="2127" font-size="10.5" font-weight="700" fill="#b45309">PK</text>
+<text x="716" y="2127" font-size="12.5" fill="#0f172a">id</text>
+<text x="668" y="2149" font-size="10.5" font-weight="700" fill="#1d4ed8">FK</text>
+<text x="716" y="2149" font-size="12.5" fill="#0f172a">scheduleId</text>
+<text x="668" y="2171" font-size="10.5" font-weight="700" fill="#1d4ed8">FK</text>
+<text x="716" y="2171" font-size="12.5" fill="#0f172a">panelistId</text>
+<text x="716" y="2193" font-size="12.5" fill="#0f172a">score1</text>
+<text x="716" y="2215" font-size="12.5" fill="#0f172a">score2</text>
+<text x="716" y="2237" font-size="12.5" fill="#0f172a">score3</text>
+<text x="716" y="2259" font-size="12.5" fill="#0f172a">score4</text>
+<text x="716" y="2281" font-size="12.5" fill="#0f172a">comment</text>
+<text x="716" y="2303" font-size="12.5" fill="#0f172a">recommendation</text>
+<text x="716" y="2325" font-size="12.5" fill="#0f172a">createdAt</text>
+</g>
+<g>
+<rect x="1250" y="2080" width="220" height="128" rx="6" fill="#f8fafc" stroke="#1e3a8a" stroke-width="1.6"/>
+<path d="M1250 2086 a6 6 0 0 1 6 -6 h208 a6 6 0 0 1 6 6 v24 h-220 z" fill="#1e3a8a"/>
+<text x="1360" y="2100" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">ROOM</text>
+<text x="1258" y="2127" font-size="10.5" font-weight="700" fill="#b45309">PK</text>
+<text x="1306" y="2127" font-size="12.5" fill="#0f172a">id</text>
+<text x="1306" y="2149" font-size="12.5" fill="#0f172a">name</text>
+<text x="1306" y="2171" font-size="12.5" fill="#0f172a">location</text>
+<text x="1306" y="2193" font-size="12.5" fill="#0f172a">capacity</text>
+</g>
+</svg>

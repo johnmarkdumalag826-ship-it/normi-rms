@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { ClipboardList, CheckCircle2, FileText, Award, Calendar, Compass, Clock, Play } from 'lucide-react';
-import { User, Schedule, Research, Evaluation } from '../types';
+import { User, Schedule, Research, Evaluation, ResearchVersion, ResearchComment } from '../types';
+
+/** Which page of the panel member's menu is open (requirement 1). */
+export type PanelistView = 'home' | 'defenses' | 'papers' | 'scores';
 import {
   Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, Input, Modal, PageHeader, Select, StatusBadge, Textarea,
   cx, defenseTypeLabels, formatDateAndTime, formatDateLong, formatTime, recommendationLabels, scheduleStatus,
@@ -15,10 +18,14 @@ interface DashboardPanelistProps {
   users: User[];
   onAddEvaluation: (evaluation: Evaluation) => void;
   onSelectResearch: (id: string) => void;
+  versions?: ResearchVersion[];
+  comments?: ResearchComment[];
+  view?: PanelistView;
 }
 
 export default function DashboardPanelist({
-  user, schedules, researchList, evaluations, users, onAddEvaluation, onSelectResearch
+  user, schedules, researchList, evaluations, users, onAddEvaluation, onSelectResearch,
+  versions = [], comments: paperComments = [], view = 'home',
 }: DashboardPanelistProps) {
   const [selectedSchedId, setSelectedSchedId] = useState('');
   const [score1, setScore1] = useState(18); // starting values
@@ -106,13 +113,28 @@ export default function DashboardPanelist({
     { label: '4. Questions and presentation', hint: 'Did they present well and answer questions? Up to 20 points.', max: 20, value: score4, set: setScore4 },
   ];
 
+  // Papers this panel member reviews: one per defense with a paper, with its newest version (requirement 13).
+  const papersToReview = Array.from(new Set(assignedDefenses.map(s => s.researchId).filter(Boolean) as string[]))
+    .map(id => {
+      const research = researchList.find(r => r.id === id);
+      const paperVersions = versions.filter(v => v.researchId === id).sort((a, b) => b.versionNumber - a.versionNumber);
+      const adviserComments = paperComments.filter(c => c.researchId === id && c.authorRole === 'adviser').length;
+      return { id, research, latest: paperVersions[0], versionCount: paperVersions.length, adviserComments };
+    })
+    .filter(p => p.research);
+
+  const header = {
+    home: { title: 'Panel Member Home', subtitle: 'See the defenses you will attend, read each paper, and record your scores.' },
+    defenses: { title: 'My Defenses', subtitle: 'Every defense you are on the panel for, soonest first.' },
+    papers: { title: 'Papers to Review', subtitle: 'Open a paper to read its newest version and the adviser’s comments. Older versions are in its version list.' },
+    scores: { title: 'My Scores', subtitle: 'The scores you have saved for each defense.' },
+  }[view];
+
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Panel Member Home"
-        subtitle="See the defenses you will attend, read each paper, and record your scores."
-      />
+      <PageHeader title={header.title} subtitle={header.subtitle} />
 
+      {view === 'home' && (<>
       {/* What should I do next? */}
       <section aria-labelledby="panel-next">
         <Card className={cx(pendingDefenses.length > 0 ? 'border-blue-200 bg-blue-50' : 'border-emerald-200 bg-emerald-50')}>
@@ -165,10 +187,55 @@ export default function DashboardPanelist({
           </div>
         </Card>
       </dl>
+      </>)}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      {view === 'papers' && (
+        <Card as="section" padded={false} aria-labelledby="papers-to-review">
+          <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
+            <h2 id="papers-to-review" className="flex items-center gap-2 text-base font-bold text-slate-900">
+              <FileText className="h-5 w-5 text-blue-800" aria-hidden="true" />
+              Papers to review
+            </h2>
+            <Badge tone="neutral">{papersToReview.length}</Badge>
+          </div>
+          {papersToReview.length === 0 ? (
+            <EmptyState
+              icon={FileText}
+              title="No papers yet"
+              description="When the coordinator puts you on a defense panel, that group’s paper will show here."
+            />
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {papersToReview.map(p => (
+                <li key={p.id} className="flex flex-col gap-3 p-5 lg:flex-row lg:items-center lg:justify-between">
+                  <div className="min-w-0 space-y-1">
+                    <h3 className="text-base font-bold leading-snug text-slate-900">{p.research!.title}</h3>
+                    <p className="text-sm text-slate-700">Students: {getStudentNames(p.id)}</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {p.latest ? (
+                        <Badge tone="info">Newest: Version {p.latest.versionNumber}{p.latest.type === 'defense_manuscript' ? ' (defense copy)' : ''}</Badge>
+                      ) : (
+                        <Badge tone="neutral">No version yet</Badge>
+                      )}
+                      <span className="text-sm text-slate-600">
+                        {p.versionCount} {p.versionCount === 1 ? 'version' : 'versions'} · {p.adviserComments} adviser {p.adviserComments === 1 ? 'comment' : 'comments'}
+                      </span>
+                    </div>
+                  </div>
+                  <Button size="sm" icon={FileText} className="shrink-0" onClick={() => onSelectResearch(p.id)}>
+                    Open Newest Version
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
+
+      <div className={cx('grid grid-cols-1 gap-6', view === 'home' && 'lg:grid-cols-12')}>
         {/* Your defenses */}
-        <Card as="section" padded={false} className="lg:col-span-8" aria-labelledby="my-defenses">
+        {(view === 'home' || view === 'defenses') && (
+        <Card as="section" padded={false} className={cx(view === 'home' && 'lg:col-span-8')} aria-labelledby="my-defenses">
           <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
             <h2 id="my-defenses" className="flex items-center gap-2 text-base font-bold text-slate-900">
               <Calendar className="h-5 w-5 text-blue-800" aria-hidden="true" />
@@ -223,9 +290,11 @@ export default function DashboardPanelist({
             </ul>
           )}
         </Card>
+        )}
 
         {/* Past scores */}
-        <Card as="section" className="lg:col-span-4" aria-labelledby="past-scores">
+        {(view === 'home' || view === 'scores') && (
+        <Card as="section" className={cx(view === 'home' && 'lg:col-span-4')} aria-labelledby="past-scores">
           <CardHeader title="Your past scores" icon={<Award className="h-5 w-5" aria-hidden="true" />} />
           {myEvaluations.length === 0 ? (
             <p className="text-sm text-slate-600">You have not scored any defense yet. Your scores will show here.</p>
@@ -251,6 +320,7 @@ export default function DashboardPanelist({
             </ul>
           )}
         </Card>
+        )}
       </div>
 
       {/* Score sheet */}

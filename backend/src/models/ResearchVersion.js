@@ -16,7 +16,9 @@ const researchVersionSchema = new mongoose.Schema({
   submittedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   annotatedFileUrl: String,
   annotatedFileName: String,
-  type: { type: String, enum: ['adviser_check', 'defense_manuscript'] },
+  // Every version is either a draft for the adviser or a defense copy for the panel (requirement 15:
+  // older records had no type; the migration sets them to 'adviser_check').
+  type: { type: String, enum: ['adviser_check', 'defense_manuscript'], default: 'adviser_check', required: true },
   chapters: {
     chapter1: chapterStatusSchema,
     chapter2: chapterStatusSchema,

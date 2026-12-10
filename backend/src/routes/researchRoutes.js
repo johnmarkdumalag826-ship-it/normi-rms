@@ -1,7 +1,7 @@
 const express = require('express');
 const {
   listResearch, getResearch, createResearch, createArchivedResearch, updateResearch, deleteResearch,
-  approveManuscript, updateStatus, updateAdviser, incrementCounts, updateProposalFiles,
+  approveManuscript, updateStatus, updateAdviser, incrementCounts, updateProposalFiles, updateMembers,
 } = require('../controllers/researchController');
 const { addVersion, listVersionsForResearch } = require('../controllers/versionController');
 const { listCommentsForResearch, createComment } = require('../controllers/commentController');
@@ -23,6 +23,8 @@ router.patch('/:id/status', requireRole('coordinator', 'admin'), updateStatus);
 router.patch('/:id/adviser', requireRole('coordinator', 'admin'), updateAdviser);
 router.post('/:id/increment', incrementCounts);
 router.patch('/:id/proposal-files', requireRole('student'), updateProposalFiles);
+// Requirement 6: the group leader (or a Coordinator/Admin) sets the members by email.
+router.patch('/:id/members', updateMembers);
 
 router.get('/:id/versions', listVersionsForResearch);
 router.post('/:id/versions', requireRole('student'), addVersion);

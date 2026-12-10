@@ -4,7 +4,7 @@ import { Research, Department, Course, SchoolYear, User, ProposalFile } from '..
 import { uploadFile, resolveFileUrl, ApiError } from '../api/client';
 import { downloadFile, openFile, useFileLink, fileErrorMessage } from '../api/files';
 import {
-  Alert, Badge, Button, Card, ConfirmDialog, PdfReader, EmptyState, Input, Modal, PageHeader, Select, Textarea, cx,
+  Alert, Badge, Button, Card, ConfirmDialog, PdfReader, EmptyState, Input, Modal, PageHeader, Select, Textarea, cx, hasRole,
 } from '../ui';
 
 interface RepositoryViewProps {
@@ -185,7 +185,7 @@ export default function RepositoryView({
     setDepartmentId(departments[0]?.id || '');
     setCourseId(courses.find(c => c.departmentId === departments[0]?.id)?.id || '');
     setSchoolYearId(schoolYears[0]?.id || '');
-    setAdviserId(users.filter(u => u.role === 'adviser')[0]?.id || '');
+    setAdviserId(users.filter(u => hasRole(u, 'adviser'))[0]?.id || '');
     setKeywordsString('');
     setAuthorNamesString('');
     setPaperFile(null);
@@ -281,7 +281,7 @@ export default function RepositoryView({
         placeholder="e.g. Development of an Automated Enrollment System"
       />
       <Textarea
-        label="Short summary (abstract)"
+        label="Abstract"
         required
         rows={4}
         value={abstract}
@@ -315,7 +315,7 @@ export default function RepositoryView({
           ))}
         </Select>
         <Select label="Adviser" required value={adviserId} onChange={e => setAdviserId(e.target.value)}>
-          {users.filter(u => u.role === 'adviser').map(u => (
+          {users.filter(u => hasRole(u, 'adviser')).map(u => (
             <option key={u.id} value={u.id}>{u.name}</option>
           ))}
         </Select>
@@ -385,7 +385,7 @@ export default function RepositoryView({
               icon={Plus}
               onClick={() => {
                 resetForm();
-                const advisers = users.filter(u => u.role === 'adviser');
+                const advisers = users.filter(u => hasRole(u, 'adviser'));
                 if (advisers.length > 0) {
                   setAdviserId(advisers[0].id);
                 }
@@ -412,7 +412,7 @@ export default function RepositoryView({
             type="search"
             value={searchTerm}
             onChange={e => setSearchTerm(e.target.value)}
-            placeholder="Search by title, keyword or summary"
+            placeholder="Search by title, keyword or abstract"
             className="min-h-12 w-full rounded-lg border border-slate-300 bg-white pl-11 pr-4 text-base text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/30"
           />
         </div>
@@ -592,7 +592,7 @@ export default function RepositoryView({
         {previewingResearch && (
           <div className="space-y-6">
             <section>
-              <h3 className="mb-2 text-base font-bold text-slate-900">Summary</h3>
+              <h3 className="mb-2 text-base font-bold text-slate-900">Abstract</h3>
               <p className="text-base leading-relaxed text-slate-800">{previewingResearch.abstract}</p>
             </section>
 

@@ -12,7 +12,7 @@ through `src/api/`. Roles: student, adviser, coordinator, panelist, admin. New p
 
 ```bash
 npm install
-npm run dev      # Vite on port 3000 (pass --port=3001 to change)
+npm run dev      # Vite on port 3100 (strict: fails if the port is busy)
 npm run build
 npm run lint     # type-check only (tsc --noEmit); there is no ESLint and no test runner
 ```

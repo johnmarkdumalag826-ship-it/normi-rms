@@ -7,6 +7,7 @@ export const getResearch = (id: string): Promise<Research> => api.get(`/research
 export const createResearch = (input: {
   title: string; abstract: string; keywords?: string[]; adviserId: string; fileName?: string; proposalFiles?: ProposalFile[];
   members?: string[];
+  memberEmails?: string[]; // Requirement 6: other members' registered student emails
 }): Promise<Research> => api.post('/research', input);
 
 // Admin archiving a manuscript directly into the repository (no student submitter/version)
@@ -34,6 +35,10 @@ export const updateResearchAdviser = (id: string, adviserId: string): Promise<Re
 
 export const incrementResearchCounts = (id: string, type: 'view' | 'download'): Promise<Research> =>
   api.post(`/research/${id}/increment`, { type });
+
+// Requirement 6: the group leader sets the other members by their registered email.
+export const updateResearchMembers = (id: string, memberEmails: string[]): Promise<Research> =>
+  api.patch(`/research/${id}/members`, { memberEmails });
 
 export const updateProposalFiles = (id: string, proposalFiles: ProposalFile[]): Promise<Research> =>
   api.patch(`/research/${id}/proposal-files`, { proposalFiles });
@@ -65,7 +70,7 @@ export const listCommentsForResearch = (researchId: string): Promise<ResearchCom
 
 export const createComment = (
   researchId: string,
-  input: { versionId?: string; chapter?: ResearchComment['chapter']; text: string; anchor?: CommentAnchor },
+  input: { versionId?: string; chapter?: ResearchComment['chapter']; text: string; anchor?: CommentAnchor; parentId?: string | null },
 ): Promise<ResearchComment> => api.post(`/research/${researchId}/comments`, input);
 
 export const resolveComment = (id: string): Promise<ResearchComment> => api.patch(`/comments/${id}`, {});

@@ -12,14 +12,20 @@ interface LoginProps {
 
 // Admin accounts are never made here: they are created by the school's technical team.
 type SignUpRole = Exclude<UserRole, 'admin'>;
-const signUpRoles: SignUpRole[] = ['student', 'adviser', 'panelist', 'coordinator'];
+// Requirements 2 and 4: a person registers as a Student, or ticks one or more of these.
+// "Instructor" is the Adviser role (shown as "Adviser / Instructor" in the app).
+const staffRoles: { role: SignUpRole; label: string }[] = [
+  { role: 'panelist', label: 'Panel Member' },
+  { role: 'adviser', label: 'Instructor (Adviser)' },
+  { role: 'coordinator', label: 'Coordinator' },
+];
 
 type Screen = 'sign-in' | 'sign-up' | 'sent' | 'forgot';
 
 // Students and advisers say which department and program they belong to; a coordinator only
-// the department; a panel member neither.
-const needsDepartment = (role: SignUpRole) => role !== 'panelist';
-const needsProgram = (role: SignUpRole) => role === 'student' || role === 'adviser';
+// the department; a panel member neither. With several roles, the strictest one counts.
+const needsDepartment = (roles: SignUpRole[]) => roles.some(r => r !== 'panelist');
+const needsProgram = (roles: SignUpRole[]) => roles.some(r => r === 'student' || r === 'adviser');
 
 export default function Login({ onLoginSuccess }: LoginProps) {
   const [screen, setScreen] = useState<Screen>('sign-in');
@@ -27,7 +33,11 @@ export default function Login({ onLoginSuccess }: LoginProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [role, setRole] = useState<SignUpRole>('student');
+  const [accountKind, setAccountKind] = useState<'student' | 'staff'>('student');
+  const [staffPicks, setStaffPicks] = useState<SignUpRole[]>([]);
+  const roles: SignUpRole[] = accountKind === 'student' ? ['student'] : staffPicks;
+  const toggleStaffRole = (r: SignUpRole) =>
+    setStaffPicks(prev => (prev.includes(r) ? prev.filter(x => x !== r) : [...prev, r]));
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -107,8 +117,12 @@ export default function Login({ onLoginSuccess }: LoginProps) {
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (needsDepartment(role) && (!departmentId || (needsProgram(role) && !courseId))) {
-      setError(needsProgram(role) ? 'Please choose your department and program.' : 'Please choose your department.');
+    if (roles.length === 0) {
+      setError('Please tick at least one: Panel Member, Instructor (Adviser) or Coordinator.');
+      return;
+    }
+    if (needsDepartment(roles) && (!departmentId || (needsProgram(roles) && !courseId))) {
+      setError(needsProgram(roles) ? 'Please choose your department and program.' : 'Please choose your department.');
       return;
     }
     if (password.length < 8) {
@@ -122,9 +136,9 @@ export default function Login({ onLoginSuccess }: LoginProps) {
     setIsSubmitting(true);
     try {
       await signUp({
-        name: name.trim(), email: email.trim().toLowerCase(), password, role,
-        ...(needsDepartment(role) ? { departmentId } : {}),
-        ...(needsProgram(role) ? { courseId } : {}),
+        name: name.trim(), email: email.trim().toLowerCase(), password, roles,
+        ...(needsDepartment(roles) ? { departmentId } : {}),
+        ...(needsProgram(roles) ? { courseId } : {}),
       });
       setScreen('sent');
       setPassword('');
@@ -212,8 +226,8 @@ export default function Login({ onLoginSuccess }: LoginProps) {
                 required
                 value={email}
                 onChange={e => setEmail(e.target.value)}
-                placeholder="name@example.com"
-                autoComplete="username"
+                placeholder=""
+                autoComplete=""
               />
 
               <div className="space-y-1">
@@ -274,34 +288,67 @@ export default function Login({ onLoginSuccess }: LoginProps) {
                 placeholder="name@example.com"
                 autoComplete="username"
               />
-              <Select
-                label="I am a…"
-                value={role}
-                onChange={e => setRole(e.target.value as SignUpRole)}
-                hint={roleDescriptions[role]}
-              >
-                {signUpRoles.map(r => <option key={r} value={r}>{roleLabels[r]}</option>)}
-              </Select>
-              {needsDepartment(role) && (
+              <fieldset className="space-y-2">
+                <legend className="mb-1 text-sm font-semibold text-slate-900">I am a…</legend>
+                {([['student', 'Student'], ['staff', 'Faculty or staff']] as const).map(([kind, label]) => (
+                  <label key={kind} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 has-[:checked]:border-blue-700 has-[:checked]:bg-blue-50">
+                    <input
+                      type="radio"
+                      name="account-kind"
+                      value={kind}
+                      checked={accountKind === kind}
+                      onChange={() => setAccountKind(kind)}
+                      className="h-5 w-5 accent-blue-800"
+                    />
+                    {label}
+                  </label>
+                ))}
+                {accountKind === 'student' && <p className="text-sm text-slate-600">{roleDescriptions.student}</p>}
+              </fieldset>
+              {accountKind === 'staff' && (
+                <fieldset className="space-y-2">
+                  <legend className="mb-1 text-sm font-semibold text-slate-900">
+                    My roles <span className="font-normal text-slate-600">(tick all that apply)</span>
+                  </legend>
+                  {staffRoles.map(({ role: r, label }) => (
+                    <label key={r} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-slate-300 bg-white px-3 py-2 has-[:checked]:border-blue-700 has-[:checked]:bg-blue-50">
+                      <input
+                        type="checkbox"
+                        checked={staffPicks.includes(r)}
+                        onChange={() => toggleStaffRole(r)}
+                        className="mt-0.5 h-5 w-5 shrink-0 accent-blue-800"
+                      />
+                      <span>
+                        <span className="block text-sm font-semibold text-slate-900">{label}</span>
+                        <span className="block text-sm text-slate-600">{roleDescriptions[r]}</span>
+                      </span>
+                    </label>
+                  ))}
+                  <p className="text-sm text-slate-600">
+                    One account holds all your roles. After you sign in, you can switch between them from the menu.
+                  </p>
+                </fieldset>
+              )}
+              {needsDepartment(roles) && (
                 <Select
                   label="Department"
                   required
                   value={departmentId}
                   onChange={e => setDepartmentId(e.target.value)}
-                  hint={role === 'adviser' ? 'The department you advise in.' : role === 'coordinator' ? 'The department you coordinate.' : undefined}
+                  hint={roles.includes('adviser') ? 'The department you teach or advise in.' : roles.includes('coordinator') ? 'The department you coordinate.' : undefined}
                 >
                   <option value="" disabled>Choose your department…</option>
                   {departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
                 </Select>
               )}
-              {needsProgram(role) && (
+              {needsProgram(roles) && (
                 <Select
                   label="Program"
                   required
                   value={courseId}
                   onChange={e => setCourseId(e.target.value)}
                   disabled={!departmentId}
-                  hint={!departmentId ? 'Choose a department first.' : role === 'adviser' ? 'The program you advise.' : undefined}
+                  hint={!departmentId ? 'Choose a department first.' : roles.includes('adviser') ? 'The program you teach or advise.' : undefined}
                 >
                   <option value="" disabled>Choose your program…</option>
                   {courses.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}

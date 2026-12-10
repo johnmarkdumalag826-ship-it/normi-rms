@@ -12,7 +12,9 @@
     "db:check": "node scripts/db-overview.js",
     "db:view": "node scripts/db-overview.js",
     "smoke-test": "node scripts/smoke-test.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test-email": "node scripts/test-email.js",
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "db:migrate": "node scripts/migrate-normalize.js"
   },
   "keywords": [],
   "author": "",
@@ -27,7 +29,8 @@
     "mongoose": "^9.9.2",
     "morgan": "^1.11.0",
     "multer": "^2.2.0",
-    "nodemailer": "^10.0.11"
+    "nodemailer": "^10.0.11",
+    "socket.io": "^4.8.1"
   },
   "devDependencies": {
     "mongodb-memory-server": "^11.2.0",

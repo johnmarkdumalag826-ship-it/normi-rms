@@ -6,7 +6,7 @@ import {
 import { Schedule, Research, User, UserRole, Room } from '../types';
 import {
   Alert, Avatar, Badge, Button, Card, ConfirmDialog, EmptyState, Input, Modal, PageHeader, Select, StatusBadge, Table,
-  cx, defenseTypeLabels, formatDate, formatDateLong, formatTime, roleLabels, scheduleStatus, userStatus, type Column,
+  cx, defenseTypeLabels, formatDate, formatDateLong, formatTime, roleLabels, scheduleStatus, userStatus, type Column, hasRole,
 } from '../ui';
 
 interface DashboardAdminProps {
@@ -15,7 +15,7 @@ interface DashboardAdminProps {
   schedules: Schedule[];
   researchList: Research[];
   departments: { id: string; name: string; code: string }[];
-  courses: { id: string; name: string; code: string }[];
+  courses: { id: string; name: string; code: string; departmentId: string }[];
   rooms: Room[];
   activeSection?: 'dashboard' | 'user-management';
   onToggleUserStatus: (id: string) => void;
@@ -96,11 +96,20 @@ export default function DashboardAdmin({
   const [newUserForm, setNewUserForm] = useState({
     name: '',
     email: '',
-    role: 'student' as UserRole,
+    roles: ['student'] as UserRole[],
     departmentId: departments[0]?.id || '',
-    courseId: courses[0]?.id || '',
+    courseId: '',
     status: 'active' as User['status'],
   });
+  // Requirement 1: Adviser, Panel Member and Coordinator can be combined; Student and Admin stand alone.
+  const combinable: UserRole[] = ['adviser', 'panelist', 'coordinator'];
+  const toggleFormRole = (r: UserRole) => setNewUserForm(form => {
+    if (!combinable.includes(r)) return { ...form, roles: [r] };
+    const staff = form.roles.filter(x => combinable.includes(x));
+    const next = staff.includes(r) ? staff.filter(x => x !== r) : [...staff, r];
+    return { ...form, roles: next.length ? next : [r] };
+  });
+  const rolesOf = (u: User) => (u.roles?.length ? u.roles : [u.role]);
 
   // Defense filters
   const [schedDeptFilter, setSchedDeptFilter] = useState<string>('all');
@@ -113,10 +122,10 @@ export default function DashboardAdmin({
   const userStats = useMemo(() => {
     return {
       total: users.length,
-      students: users.filter(u => u.role === 'student').length,
-      faculty: users.filter(u => u.role === 'adviser' || u.role === 'panelist').length,
-      coordinators: users.filter(u => u.role === 'coordinator').length,
-      admins: users.filter(u => u.role === 'admin').length,
+      students: users.filter(u => hasRole(u, 'student')).length,
+      faculty: users.filter(u => hasRole(u, 'adviser') || hasRole(u, 'panelist')).length,
+      coordinators: users.filter(u => hasRole(u, 'coordinator')).length,
+      admins: users.filter(u => hasRole(u, 'admin')).length,
       active: users.filter(u => u.status === 'active').length,
       pending: users.filter(u => u.status === 'pending').length,
     };
@@ -135,12 +144,14 @@ export default function DashboardAdmin({
   );
   const otherUsersByRole = useMemo(() => {
     const groups = { student: [], adviser: [], panelist: [], coordinator: [], admin: [] } as Record<UserRole, User[]>;
-    users.filter(u => u.status !== 'pending').filter(search(userSearchQuery)).forEach(u => groups[u.role]?.push(u));
+    // Someone with several roles is listed under each of them.
+    users.filter(u => u.status !== 'pending').filter(search(userSearchQuery))
+      .forEach(u => rolesOf(u).forEach(r => groups[r]?.push(u)));
     return groups;
   }, [users, userSearchQuery]);
 
-  const advisersList = useMemo(() => users.filter(u => u.role === 'adviser'), [users]);
-  const panelistsList = useMemo(() => users.filter(u => u.role === 'panelist'), [users]);
+  const advisersList = useMemo(() => users.filter(u => hasRole(u, 'adviser')), [users]);
+  const panelistsList = useMemo(() => users.filter(u => hasRole(u, 'panelist')), [users]);
 
   const filteredSchedules = useMemo(() => {
     return schedules.filter(sched => {
@@ -164,9 +175,9 @@ export default function DashboardAdmin({
     setNewUserForm({
       name: u.name,
       email: u.email,
-      role: u.role,
+      roles: rolesOf(u),
       departmentId: u.departmentId || departments[0]?.id || '',
-      courseId: u.courseId || courses[0]?.id || '',
+      courseId: u.courseId || '',
       status: u.status,
     });
     setShowEditUserModal(true);
@@ -180,9 +191,11 @@ export default function DashboardAdmin({
       ...editingUser,
       name: newUserForm.name,
       email: newUserForm.email,
-      role: newUserForm.role,
+      role: newUserForm.roles[0],
+      roles: newUserForm.roles,
       departmentId: newUserForm.departmentId,
-      courseId: newUserForm.courseId,
+      // Only students and advisers have a program; the department of everyone else stands alone.
+      courseId: newUserForm.roles.some(r => r === 'student' || r === 'adviser') ? newUserForm.courseId : '',
       status: newUserForm.status
     };
 
@@ -204,7 +217,14 @@ export default function DashboardAdmin({
       </span>
     ),
   };
-  const roleColumn: Column<User> = { key: 'role', header: 'Role', render: u => <Badge tone="info">{roleLabels[u.role]}</Badge> };
+  const roleColumn: Column<User> = {
+    key: 'role', header: 'Role',
+    render: u => (
+      <span className="flex flex-wrap gap-1">
+        {rolesOf(u).map(r => <Badge key={r} tone="info">{roleLabels[r]}</Badge>)}
+      </span>
+    ),
+  };
   const emailColumn: Column<User> = { key: 'email', header: 'Email', render: u => <span className="break-all">{u.email}</span> };
   const departmentColumn: Column<User> = {
     key: 'department', header: 'Department',
@@ -491,7 +511,7 @@ export default function DashboardAdmin({
             </div>
             <dl className="divide-y divide-slate-100 rounded-lg border border-slate-200 text-sm">
               {[
-                ['Role', roleLabels[selectedUserDetails.role]],
+                ['Roles', rolesOf(selectedUserDetails).map(r => roleLabels[r]).join(', ')],
                 ['Department', departments.find(d => d.id === selectedUserDetails.departmentId)?.name || '—'],
                 ['Account', (userStatus[selectedUserDetails.status] ?? userStatus.active).label],
                 ['Account created', selectedUserDetails.registeredAt ? formatDateLong(selectedUserDetails.registeredAt) : '—'],
@@ -522,13 +542,41 @@ export default function DashboardAdmin({
         <form id="edit-user-form" onSubmit={handleEditUserSubmit} className="space-y-5">
           <Input label="Full name" required value={newUserForm.name} onChange={e => setNewUserForm({ ...newUserForm, name: e.target.value })} />
           <Input label="Email" type="email" required value={newUserForm.email} onChange={e => setNewUserForm({ ...newUserForm, email: e.target.value })} />
+          <fieldset className="space-y-2">
+            <legend className="mb-1 text-sm font-semibold text-slate-900">Roles</legend>
+            <p className="text-sm text-slate-600">Adviser / Instructor, Panel Member and Coordinator can be combined. Student and Admin stand alone.</p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {roleOptions.map(r => (
+                <label key={r} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 has-[:checked]:border-blue-700 has-[:checked]:bg-blue-50">
+                  <input
+                    type="checkbox"
+                    checked={newUserForm.roles.includes(r)}
+                    onChange={() => toggleFormRole(r)}
+                    className="h-5 w-5 accent-blue-800"
+                  />
+                  {roleLabels[r]}
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-            <Select label="Role" value={newUserForm.role} onChange={e => setNewUserForm({ ...newUserForm, role: e.target.value as UserRole })}>
-              {roleOptions.map(r => <option key={r} value={r}>{roleLabels[r]}</option>)}
-            </Select>
-            <Select label="Department" value={newUserForm.departmentId} onChange={e => setNewUserForm({ ...newUserForm, departmentId: e.target.value })}>
+            <Select
+              label="Department"
+              value={newUserForm.departmentId}
+              onChange={e => {
+                const departmentId = e.target.value;
+                const keepCourse = courses.some(c => c.id === newUserForm.courseId && c.departmentId === departmentId);
+                setNewUserForm({ ...newUserForm, departmentId, courseId: keepCourse ? newUserForm.courseId : '' });
+              }}
+            >
               {departments.map(d => <option key={d.id} value={d.id}>{d.name} ({d.code})</option>)}
             </Select>
+            {newUserForm.roles.some(r => r === 'student' || r === 'adviser') && (
+              <Select label="Program" value={newUserForm.courseId} onChange={e => setNewUserForm({ ...newUserForm, courseId: e.target.value })}>
+                <option value="">No program</option>
+                {courses.filter(c => c.departmentId === newUserForm.departmentId).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </Select>
+            )}
           </div>
         </form>
       </Modal>

@@ -1,7 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState } from 'react';
 import {
-  FileText, Calendar, MessageSquare, TrendingUp, CheckCircle2, Clock, ArrowRight,
-  Landmark, Compass, Wrench, Plus,
+  FileText, Calendar, MessageSquare, CheckCircle2, Clock, ArrowRight,
+  Landmark, Compass, Wrench, Plus, UserCheck,
 } from 'lucide-react';
 import { User, Research, ResearchVersion, ResearchComment, Schedule, Room } from '../types';
 import { uploadFile, resolveFileUrl, ApiError } from '../api/client';
@@ -9,7 +9,9 @@ import {
   Badge, Button, Card, CardHeader, EmptyState, Input, Modal, PageHeader, ResearchStatusBadge, Select, Textarea,
   chapterNames, defenseTypeLabels, formatDateAndTime, formatDateLong, formatTime,
 } from '../ui';
-import { ResearchGroupCard, groupPeople } from './ResearchGroupCard';
+import { ResearchGroupCard } from './ResearchGroupCard';
+import { updateResearchMembers } from '../api/research';
+import { parseEmails, looksLikeEmail } from './ResearchInformationForm';
 
 interface DashboardStudentProps {
   user: User;
@@ -37,7 +39,6 @@ export default function DashboardStudent({
   const [uploadSuccess, setUploadSuccess] = useState(false);
   const [activeUploadTab, setActiveUploadTab] = useState<'adviser_check' | 'defense_manuscript'>('adviser_check');
   const [isDragging, setIsDragging] = useState(false);
-  const [selectedJourneyStage, setSelectedJourneyStage] = useState<number>(2); // Active stage (index 2: Proposal Defense) by default
   const [uploadErrorMsg, setUploadErrorMsg] = useState<string | null>(null);
 
   // Modals
@@ -56,16 +57,16 @@ export default function DashboardStudent({
       setEditAbstract(research.abstract);
       setEditKeywords(research.keywords.join(', '));
       
-      setEditMembers(groupPeople(research, users).members.join(', '));
+      // Requirement 6: the other members, by the email they sign in with (plus invitations not used yet).
+      const memberEmails = research.studentIds.slice(1)
+        .map(id => users.find(u => u.id === id)?.email)
+        .filter((e): e is string => !!e);
+      setEditMembers([...memberEmails, ...(research.invitedEmails ?? [])].join(', '));
     }
   }, [research, users]);
 
 
-  const getAdviserName = () => {
-    if (!research) return 'Not Assigned';
-    const adviser = users.find(u => u.id === research.adviserId);
-    return adviser ? adviser.name : 'Unknown Faculty';
-  };
+  const adviser = research?.adviserId ? users.find(u => u.id === research.adviserId) : undefined;
 
   const getUpcomingSchedule = () => {
     if (!research) return null;
@@ -74,30 +75,6 @@ export default function DashboardStudent({
 
   const mySchedule = getUpcomingSchedule();
   const activeComments = comments.filter(c => c.researchId === research?.id && !c.resolved);
-
-  // Filter versions specifically for this student's research project
-  const myVersions = useMemo(() => {
-    if (!research) return [];
-    return versions
-      .filter(v => v.researchId === research.id)
-      .sort((a, b) => b.versionNumber - a.versionNumber); // Newest first
-  }, [versions, research]);
-
-  // Calculate progress percent
-  const getProgressPercentage = () => {
-    if (!research) return 0;
-    switch (research.status) {
-      case 'Submitted': return 15;
-      case 'Under Review': return 30;
-      case 'Revision Required': return 45;
-      case 'Approved by Adviser': return 65;
-      case 'Pending Coordinator': return 75;
-      case 'Scheduled': return 85;
-      case 'Completed': return 100;
-      case 'Archived': return 100;
-      default: return 0;
-    }
-  };
 
   // Drag and drop handlers
   const handleDragOver = (e: React.DragEvent) => {
@@ -166,13 +143,30 @@ export default function DashboardStudent({
     }
   };
 
-  const handleSaveDetails = (e: React.FormEvent) => {
+  const isLeader = !!research && research.studentIds[0] === user.id;
+  const badEditEmails = parseEmails(editMembers).filter(e => !looksLikeEmail(e) || e === user.email.toLowerCase());
+  const [membersError, setMembersError] = useState<string | null>(null);
+
+  const handleSaveDetails = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!research || !onUpdateResearchDetails) return;
 
+    let current = research;
+    // Requirement 6: the group leader changes the members by email.
+    if (isLeader) {
+      if (badEditEmails.length) { setMembersError(`Check these: ${badEditEmails.join(', ')}`); return; }
+      try {
+        current = await updateResearchMembers(research.id, parseEmails(editMembers));
+        setMembersError(null);
+      } catch (err) {
+        setMembersError(err instanceof ApiError ? err.message : 'Could not save the group members.');
+        return;
+      }
+    }
+
     const keywordsArray = editKeywords.split(',').map(s => s.trim()).filter(Boolean);
     const updated: Research = {
-      ...research,
+      ...current,
       title: editTitle,
       abstract: editAbstract,
       keywords: keywordsArray,
@@ -181,130 +175,6 @@ export default function DashboardStudent({
 
     onUpdateResearchDetails(updated);
     setShowEditDetailsModal(false);
-  };
-
-  // The 7 steps of a research paper's journey, in plain words.
-  const getJourneyPhases = () => {
-    const phases = [
-      {
-        idx: 0,
-        title: 'Send your idea',
-        subtitle: 'Title and summary',
-        description: 'Write your research title and a short summary, and choose your adviser.',
-        guide: 'Send in your paper drafts so your adviser can start reading them.',
-      },
-      {
-        idx: 1,
-        title: 'Adviser assigned',
-        subtitle: 'Your adviser is chosen',
-        description: 'The department matches your group with an adviser who will guide you.',
-        guide: 'Your adviser is set. You can ask for meetings to talk about your paper.',
-      },
-      {
-        idx: 2,
-        title: 'Adviser checks your chapters',
-        subtitle: 'Feedback on Chapters 1 to 3',
-        description: 'Your adviser reads Chapters 1 to 3 and writes feedback. You fix the problems and upload the paper again.',
-        guide: 'Read each comment, fix your paper, and upload a new version.',
-      },
-      {
-        idx: 3,
-        title: 'Approval',
-        subtitle: 'Ready for your defense',
-        description: 'When your chapters are good enough, your adviser approves your paper. The coordinator then checks it.',
-        guide: 'Your adviser approved your paper. The coordinator will now prepare your defense.',
-      },
-      {
-        idx: 4,
-        title: 'Defense',
-        subtitle: 'Present to the panel',
-        description: 'The coordinator picks a date, a room and 3 panel members for your defense.',
-        guide: 'Prepare your slides and arrive on time. Your defense details are shown on this page.',
-      },
-      {
-        idx: 5,
-        title: 'Fix and finalize',
-        subtitle: 'After your defense',
-        description: 'The panel scores your defense and may ask for changes. Fix them and upload your final paper.',
-        guide: 'Your defense is done. Make the changes the panel asked for.',
-      },
-      {
-        idx: 6,
-        title: 'Saved in the Repository',
-        subtitle: 'All done',
-        description: 'Your final paper is saved in the Research Repository.',
-        guide: 'Congratulations! Your research journey is complete.',
-      },
-    ];
-
-    const currentStatus = research?.status || 'Submitted';
-    let activeIdx = 0;
-    if (currentStatus === 'Submitted') activeIdx = 0;
-    else if (currentStatus === 'Under Review' || currentStatus === 'Revision Required') activeIdx = 2;
-    else if (currentStatus === 'Approved by Adviser' || currentStatus === 'Pending Coordinator') activeIdx = 3;
-    else if (currentStatus === 'Scheduled') activeIdx = 4;
-    else if (currentStatus === 'Completed') activeIdx = 5;
-    else if (currentStatus === 'Archived') activeIdx = 6;
-
-    return {
-      phases: phases.map((p, idx) => ({
-        ...p,
-        isCompleted: idx < activeIdx,
-        isActive: idx === activeIdx,
-        isUpcoming: idx > activeIdx,
-      })),
-      activeIdx,
-    };
-  };
-
-  const { phases, activeIdx } = getJourneyPhases();
-
-  // What has been done at each step (a checklist shown when a step is opened)
-  const getStageChecklist = (stageIndex: number) => {
-    if (!research) return [];
-
-    switch (stageIndex) {
-      case 0:
-        return [
-          { label: 'Write your research title', met: !!research.title },
-          { label: 'Write a short summary (abstract)', met: !!research.abstract },
-          { label: 'Add at least one keyword', met: research.keywords.length > 0 },
-        ];
-      case 1:
-        return [
-          { label: 'Send in your research form', met: true },
-          { label: 'An adviser is assigned to you', met: !!research.adviserId },
-        ];
-      case 2:
-        return [
-          { label: 'Chapter 1 (Introduction) approved', met: currentVersion?.chapters?.chapter1?.status === 'Approved' },
-          { label: 'Chapter 2 (Review of Related Literature) approved', met: currentVersion?.chapters?.chapter2?.status === 'Approved' },
-          { label: 'Chapter 3 (Methodology) approved', met: currentVersion?.chapters?.chapter3?.status === 'Approved' },
-        ];
-      case 3:
-        return [
-          { label: 'Fix all comments from your adviser', met: activeComments.length === 0 },
-          { label: 'Get your adviser’s approval', met: ['Approved by Adviser', 'Pending Coordinator', 'Scheduled', 'Completed', 'Archived'].includes(research.status) },
-        ];
-      case 4:
-        return [
-          { label: 'You have a defense date and time', met: !!mySchedule },
-          { label: 'You have 3 panel members', met: !!mySchedule && mySchedule.panelistIds.length === 3 },
-          { label: 'You have a room', met: !!mySchedule && !!mySchedule.roomId },
-        ];
-      case 5:
-        return [
-          { label: 'Upload your final paper', met: myVersions.some(v => v.type === 'defense_manuscript') },
-          { label: 'Finish your defense', met: ['Completed', 'Archived'].includes(research.status) },
-        ];
-      case 6:
-        return [
-          { label: 'Fix the panel’s corrections', met: research.status === 'Archived' },
-          { label: 'Get final clearance from the school', met: research.status === 'Archived' },
-        ];
-      default:
-        return [];
-    }
   };
 
   // A student who has not added their research yet still lands on their dashboard after signing in;
@@ -352,7 +222,7 @@ export default function DashboardStudent({
           <EmptyState
             icon={FileText}
             title="You have not added your research yet"
-            description="When you are ready, add your research title, a short summary, your adviser and your document. Your adviser will be told."
+            description="When you are ready, add your research title, abstract, adviser and document. Your adviser will be told."
             action={<Button icon={Plus} onClick={onStartResearch}>Add My Research</Button>}
           />
         </Card>
@@ -361,7 +231,6 @@ export default function DashboardStudent({
   }
 
   // ---------- Main home page for a student ----------
-  const progress = getProgressPercentage();
   const roomName = mySchedule ? rooms.find(r => r.id === mySchedule.roomId)?.name || 'Online meeting room' : '';
 
   // "What should I do next?" — one clear step for every stage.
@@ -448,34 +317,22 @@ export default function DashboardStudent({
         />
         <div className="space-y-4">
           <p className="text-lg font-semibold text-slate-900">{research.title}</p>
-          <p className="text-sm text-slate-700">
-            Adviser: <strong className="text-slate-900">{getAdviserName()}</strong>
-          </p>
           <ResearchStatusBadge status={research.status} explain />
-
-          <div>
-            <div className="mb-1.5 flex justify-between text-sm font-semibold text-slate-800">
-              <span>Your progress</span>
-              <span>{progress}% done</span>
-            </div>
-            <div
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={progress}
-              aria-label="Progress of your research paper"
-              className="h-3 w-full overflow-hidden rounded-full bg-slate-200"
-            >
-              <div className="h-full rounded-full bg-blue-800" style={{ width: `${progress}%` }} />
-            </div>
-          </div>
         </div>
       </Card>
 
       <ResearchGroupCard research={research} users={users} currentUserId={user.id} />
 
       {/* Quick facts */}
-      <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-4">
+        <Card className="flex items-start gap-3">
+          <UserCheck className="mt-0.5 h-6 w-6 shrink-0 text-emerald-700" aria-hidden="true" />
+          <div className="min-w-0">
+            <dt className="text-sm text-slate-600">Your adviser</dt>
+            <dd className="text-base font-bold text-slate-900">{adviser ? adviser.name : 'Not assigned yet'}</dd>
+            {adviser && <dd className="break-words text-sm text-slate-600">{adviser.email}</dd>}
+          </div>
+        </Card>
         <Card className="flex items-start gap-3">
           <FileText className="mt-0.5 h-6 w-6 shrink-0 text-blue-800" aria-hidden="true" />
           <div>
@@ -504,85 +361,6 @@ export default function DashboardStudent({
           </div>
         </Card>
       </dl>
-
-      {/* The journey */}
-      <Card>
-        <CardHeader
-          title="Your research journey"
-          description="There are 7 steps from your first idea to the Repository. Select a step to see what it needs."
-          icon={<TrendingUp className="h-5 w-5" aria-hidden="true" />}
-        />
-
-        <ol className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-7">
-          {phases.map((phase, idx) => {
-            const isSelected = selectedJourneyStage === idx;
-            return (
-              <li key={idx}>
-                <button
-                  type="button"
-                  onClick={() => setSelectedJourneyStage(idx)}
-                  aria-pressed={isSelected}
-                  className={`flex h-full w-full flex-col gap-2 rounded-xl border-2 p-3 text-left transition-colors cursor-pointer ${
-                    isSelected ? 'border-blue-800 bg-blue-50' : 'border-slate-200 bg-white hover:bg-slate-50'
-                  }`}
-                >
-                  <span className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm font-bold text-slate-700">Step {idx + 1}</span>
-                    {phase.isCompleted ? (
-                      <Badge tone="success" icon={CheckCircle2}>Done</Badge>
-                    ) : phase.isActive ? (
-                      <Badge tone="warning" icon={Clock}>You are here</Badge>
-                    ) : (
-                      <Badge tone="neutral">Later</Badge>
-                    )}
-                  </span>
-                  <span className="text-sm font-bold text-slate-900">{phase.title}</span>
-                  <span className="text-xs text-slate-600">{phase.subtitle}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-
-        {selectedJourneyStage !== null && (
-          <div className="mt-5 grid grid-cols-1 gap-6 rounded-xl border border-slate-200 bg-slate-50 p-5 md:grid-cols-2">
-            <div className="space-y-3">
-              <h3 className="text-base font-bold text-slate-900">
-                Step {selectedJourneyStage + 1}: {phases[selectedJourneyStage].title}
-              </h3>
-              <p className="text-sm text-slate-700">{phases[selectedJourneyStage].description}</p>
-              <div className="rounded-lg border border-blue-200 bg-white p-3">
-                <p className="text-xs font-bold text-blue-900">What to do</p>
-                <p className="mt-1 text-sm text-slate-800">{phases[selectedJourneyStage].guide}</p>
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-slate-200 bg-white p-4">
-              <h3 className="flex items-center justify-between gap-2 text-sm font-bold text-slate-900">
-                <span>Checklist for this step</span>
-                <Badge tone="neutral">
-                  {getStageChecklist(selectedJourneyStage).filter(x => x.met).length} of {getStageChecklist(selectedJourneyStage).length} done
-                </Badge>
-              </h3>
-              <ul className="mt-3 space-y-2.5">
-                {getStageChecklist(selectedJourneyStage).map((item, idx) => (
-                  <li key={idx} className="flex items-start gap-2.5 text-sm">
-                    {item.met ? (
-                      <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" aria-hidden="true" />
-                    ) : (
-                      <span className="mt-0.5 h-5 w-5 shrink-0 rounded-full border-2 border-slate-400" aria-hidden="true" />
-                    )}
-                    <span className={item.met ? 'text-slate-700' : 'font-semibold text-slate-900'}>
-                      {item.label}
-                      <span className="sr-only">{item.met ? ' (done)' : ' (not done yet)'}</span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        )}
-      </Card>
 
       {/* Comments and defense */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -683,7 +461,7 @@ export default function DashboardStudent({
       >
         <form id="edit-details-form" onSubmit={handleSaveDetails} className="space-y-5">
           <Input label="Research title" required value={editTitle} onChange={e => setEditTitle(e.target.value)} />
-          <Textarea label="Short summary (abstract)" required rows={5} value={editAbstract} onChange={e => setEditAbstract(e.target.value)} />
+          <Textarea label="Abstract" required rows={5} value={editAbstract} onChange={e => setEditAbstract(e.target.value)} />
           <Input
             label="Keywords"
             required
@@ -691,13 +469,25 @@ export default function DashboardStudent({
             onChange={e => setEditKeywords(e.target.value)}
             hint="Separate each keyword with a comma."
           />
-          <Input
-            label="Group members"
-            disabled
-            value={editMembers || 'No other group members yet.'}
-            readOnly
-            hint="Group members are set when you first send your paper, or by the coordinator."
-          />
+          {isLeader ? (
+            <Textarea
+              label="Email addresses of the other group members"
+              optional
+              rows={3}
+              value={editMembers}
+              onChange={e => { setEditMembers(e.target.value); setMembersError(null); }}
+              error={membersError ?? undefined}
+              hint="Separate them with commas. Remove an email to take that person out of the group. Someone who has not signed up yet is added when they sign up with that email."
+            />
+          ) : (
+            <Input
+              label="Group members"
+              disabled
+              value={editMembers || 'No other group members yet.'}
+              readOnly
+              hint="Only your group leader can change the group members."
+            />
+          )}
         </form>
       </Modal>
     </div>

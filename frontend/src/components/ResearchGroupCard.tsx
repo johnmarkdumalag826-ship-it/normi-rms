@@ -10,7 +10,7 @@ interface ResearchGroupCardProps {
 }
 
 /** Who is in a research group: the leader first, then the other members. */
-export function groupPeople(research: Research, users: User[]): { leader: string | null; leaderId?: string; members: string[] } {
+export function groupPeople(research: Research, users: User[]): { leader: string | null; leaderId?: string; members: string[]; invited: string[] } {
   const accounts = research.studentIds
     .map(id => users.find(u => u.id === id))
     .filter((u): u is User => !!u);
@@ -20,6 +20,8 @@ export function groupPeople(research: Research, users: User[]): { leader: string
   return {
     leader: leader?.name ?? null,
     leaderId: leader?.id,
+    // Requirement 6: members added by email who have not signed up yet.
+    invited: research.invitedEmails ?? [],
     members: members.filter(name => {
       const key = name.trim().toLowerCase();
       if (seen.has(key)) return false;
@@ -30,7 +32,7 @@ export function groupPeople(research: Research, users: User[]): { leader: string
 }
 
 export function ResearchGroupCard({ research, users, currentUserId }: ResearchGroupCardProps) {
-  const { leader, leaderId, members } = groupPeople(research, users);
+  const { leader, leaderId, members, invited } = groupPeople(research, users);
 
   return (
     <Card>
@@ -56,8 +58,15 @@ export function ResearchGroupCard({ research, users, currentUserId }: ResearchGr
             <Badge tone="neutral">Member</Badge>
           </li>
         ))}
+        {invited.map(email => (
+          <li key={email} className="flex items-center gap-3">
+            <Avatar name={email} />
+            <p className="min-w-0 flex-1 break-words text-base text-slate-700">{email}</p>
+            <Badge tone="warning">Not signed up yet</Badge>
+          </li>
+        ))}
       </ul>
-      {members.length === 0 && (
+      {members.length === 0 && invited.length === 0 && (
         <p className="mt-3 text-sm text-slate-600">No other group members were listed when this paper was sent.</p>
       )}
     </Card>

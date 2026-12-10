@@ -24,7 +24,8 @@ export const toneClasses: Record<Tone, string> = {
 // ---------------------------------------------------------------- Roles
 export const roleLabels: Record<UserRole, string> = {
   student: 'Student',
-  adviser: 'Adviser',
+  // "Instructor" and "Adviser" are the same role in this system (the panel's feedback calls it Instructor).
+  adviser: 'Adviser / Instructor',
   panelist: 'Panel Member',
   coordinator: 'Coordinator',
   admin: 'Admin',
@@ -241,6 +242,9 @@ export const pageTitles: Record<string, string> = {
   'document-review': 'Review Papers',
   'coordinator-manuscripts': 'Research Papers',
   'assigned-defenses': 'My Defenses',
+  consultations: 'Consultations',
+  'panel-papers': 'Papers to Review',
+  'panel-scores': 'My Scores',
   'user-management': 'Manage Accounts',
   repository: 'Research Repository',
   calendar: 'Defense Schedule',
@@ -295,5 +299,9 @@ export const formatDateAndTime = (date: string, time: string): string =>
   `${formatDate(date)} · ${formatTime(time)}`;
 
 /** The name of a page for the top bar. The coordinator's calendar is where they set dates. */
+/** Whether a person holds a role (they may hold several: requirement 1). */
+export const hasRole = (user: Pick<User, 'role' | 'roles'>, role: UserRole): boolean =>
+  (user.roles?.length ? user.roles : [user.role]).includes(role);
+
 export const getPageTitle = (tab: string, role?: UserRole): string =>
   tab === 'calendar' && role === 'coordinator' ? 'Schedule Defenses' : pageTitles[tab] ?? 'Dashboard';

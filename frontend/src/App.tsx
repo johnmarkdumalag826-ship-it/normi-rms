@@ -5,9 +5,9 @@ import {
   Department, Course, SchoolYear, Room, PanelAvailability, ResearchStatus,
 } from './types';
 import { ShieldAlert } from 'lucide-react';
-import { Toast, Button, Card, EmptyState, ErrorState, roleLabels } from './ui';
+import { Toast, Button, Card, EmptyState, ErrorState, roleLabels, hasRole } from './ui';
 
-import { fetchCurrentUser, logout as logoutRequest } from './api/auth';
+import { fetchCurrentUser, logout as logoutRequest, switchRole as apiSwitchRole } from './api/auth';
 import { ApiError } from './api/client';
 import { listDirectory, listUsers, updateUser as apiUpdateUser, deleteUser as apiDeleteUser } from './api/users';
 import { listDepartments, listCourses, listSchoolYears, listRooms } from './api/lookups';
@@ -28,6 +28,7 @@ import {
 } from './api/schedules';
 import { listEvaluations, createEvaluation } from './api/evaluations';
 import { listAuditLogs } from './api/auditLogs';
+import { useLiveUpdates, type LiveTopic } from './api/live';
 
 // Importing Modular sub-components
 import Login from './components/Login';
@@ -42,9 +43,9 @@ import DocumentReview from './components/DocumentReview';
 
 // Role Dashboards
 import DashboardStudent from './components/DashboardStudent';
-import DashboardAdviser from './components/DashboardAdviser';
+import DashboardAdviser, { type AdviserView } from './components/DashboardAdviser';
 import DashboardCoordinator from './components/DashboardCoordinator';
-import DashboardPanelist from './components/DashboardPanelist';
+import DashboardPanelist, { type PanelistView } from './components/DashboardPanelist';
 import DashboardAdmin from './components/DashboardAdmin';
 import ResearchInformationForm from './components/ResearchInformationForm';
 
@@ -79,6 +80,8 @@ export default function App() {
   const [showMyProfile, setShowMyProfile] = useState(false);
   const [showStartForm, setShowStartForm] = useState(false); // a student adding their first research
   const [selectedResearchId, setSelectedResearchId] = useState<string | null>(null);
+  // Requirement 10: which version and comment to open on the paper page (from a notification).
+  const [paperFocus, setPaperFocus] = useState<{ versionId?: string; commentId?: string; n: number } | null>(null);
 
   // Toast / Status Alerts
   const [alert, setAlert] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
@@ -168,13 +171,51 @@ export default function App() {
     })();
 
     return () => { cancelled = true; };
+    // Also reloads after a role switch: what someone may see depends on the role they act as.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentUser?.id]);
+  }, [currentUser?.id, currentUser?.role]);
+
+  // Requirement 7: live updates. When the server says something changed, reload just that part,
+  // so a new comment (or version, schedule, notification...) shows on every open screen within seconds.
+  const reloadLive = async (topic: LiveTopic) => {
+    if (!currentUser) return;
+    try {
+      switch (topic) {
+        case 'research': setResearchList(await listResearch()); break;
+        case 'versions': setVersions(await listAllVersions()); break;
+        case 'comments': setComments(await listAllComments()); break;
+        case 'notifications': setNotifications(await listNotifications()); break;
+        case 'schedules': {
+          const [s, e, r] = await Promise.all([listSchedules(), listEvaluations(), listResearch()]);
+          setSchedules(s); setEvaluations(e); setResearchList(r);
+          break;
+        }
+      }
+    } catch {
+      // A missed live reload is not worth an error message: the next change or a page refresh catches up.
+    }
+  };
+  useLiveUpdates(currentUser ? `${currentUser.id}:${currentUser.role}` : null, reloadLive);
 
   // Auth Operations
   const handleLoginSuccess = (user: User) => {
     setCurrentUser(user);
     setActiveTab('dashboard');
+  };
+
+  // Requirement 1: act as another of your own roles. The menu, pages and server permissions all follow it.
+  const handleSwitchRole = async (role: UserRole) => {
+    if (!currentUser || role === currentUser.role) return;
+    try {
+      const user = await apiSwitchRole(role);
+      setSelectedResearchId(null);
+      setShowStartForm(false);
+      setActiveTab('dashboard');
+      setCurrentUser(user);
+      triggerAlert(`You are now acting as: ${roleLabels[user.role]}.`);
+    } catch (err) {
+      handleApiError(err, 'Could not switch your role. Please try again.');
+    }
   };
 
   const handleLogout = () => {
@@ -194,6 +235,18 @@ export default function App() {
     } catch (err) {
       handleApiError(err, 'Could not mark notifications as read.');
     }
+  };
+
+  // Requirement 10: pressing a notification opens its paper, version and comment.
+  const handleOpenNotification = (n: SystemNotification) => {
+    if (!n.researchId) return;
+    if (!researchList.some(r => r.id === n.researchId)) {
+      triggerAlert('That paper is not available to you any more.', 'error');
+      return;
+    }
+    setShowStartForm(false);
+    setSelectedResearchId(n.researchId);
+    setPaperFocus({ versionId: n.versionId, commentId: n.commentId, n: Date.now() });
   };
 
   // Announcements
@@ -273,8 +326,11 @@ export default function App() {
   // Comments (ResearchDetailsView, DocumentReview)
   const handleAddComment = async (c: ResearchComment) => {
     try {
-      const created = await apiCreateComment(c.researchId, { versionId: c.versionId, chapter: c.chapter, text: c.text, anchor: c.anchor });
-      setComments(prev => [created, ...prev]);
+      const created = await apiCreateComment(c.researchId, {
+        versionId: c.versionId, chapter: c.chapter, text: c.text, anchor: c.anchor, parentId: c.parentId || undefined,
+      });
+      // The live update may have brought it in already.
+      setComments(prev => [created, ...prev.filter(x => x.id !== created.id)]);
     } catch (err) {
       handleApiError(err, 'Could not post comment.');
     }
@@ -528,7 +584,7 @@ export default function App() {
     abstract: string;
     keywords: string[];
     adviserId: string;
-    members: string[];
+    memberEmails: string[];
     fileName: string;
     proposalFiles?: ProposalFile[];
   }) => {
@@ -537,7 +593,7 @@ export default function App() {
       const created = await createResearch({
         title: data.title, abstract: data.abstract, keywords: data.keywords,
         adviserId: data.adviserId, fileName: data.fileName, proposalFiles: data.proposalFiles,
-        members: data.members,
+        memberEmails: data.memberEmails,
       });
       setResearchList(prev => [created, ...prev]);
       const freshVersions = await listVersionsForResearch(created.id);
@@ -549,14 +605,50 @@ export default function App() {
     }
   };
 
+  // The adviser's and panel member's menu pages (requirement 1) share one screen each, showing one part per page.
+  const renderAdviserPage = (view: AdviserView) => (
+    <DashboardAdviser
+      user={currentUser!}
+      researchList={researchList}
+      versions={versions}
+      comments={comments}
+      consultations={consultations}
+      schedules={schedules}
+      rooms={rooms}
+      departments={departments}
+      courses={courses}
+      users={users}
+      onSelectResearch={(id) => setSelectedResearchId(id)}
+      onApproveManuscript={handleApproveManuscript}
+      onAddConsultation={handleAddConsultation}
+      onApproveConsultation={handleApproveConsultation}
+      view={view}
+    />
+  );
+
+  const renderPanelistPage = (view: PanelistView) => (
+    <DashboardPanelist
+      user={currentUser!}
+      schedules={schedules}
+      researchList={researchList}
+      evaluations={evaluations}
+      users={users}
+      versions={versions}
+      comments={comments}
+      onAddEvaluation={handleAddEvaluation}
+      onSelectResearch={(id) => setSelectedResearchId(id)}
+      view={view}
+    />
+  );
+
   // Navigation router view
   const renderTabContent = () => {
     // Enforce role-based access control
     const allowedTabs: Record<UserRole, string[]> = {
       student: ['dashboard', 'research-details', 'repository', 'calendar'],
-      adviser: ['dashboard', 'assigned-students', 'document-review', 'repository', 'calendar'],
+      adviser: ['dashboard', 'assigned-students', 'document-review', 'consultations', 'repository', 'calendar'],
       coordinator: ['dashboard', 'coordinator-manuscripts', 'repository', 'calendar'],
-      panelist: ['dashboard', 'assigned-defenses', 'repository', 'calendar'],
+      panelist: ['dashboard', 'assigned-defenses', 'panel-papers', 'panel-scores', 'repository', 'calendar'],
       admin: ['dashboard', 'user-management', 'repository', 'calendar']
     };
 
@@ -581,9 +673,11 @@ export default function App() {
           versions={versions}
           comments={comments}
           user={currentUser!}
+          users={users}
           onBack={() => setSelectedResearchId(null)}
           onAddComment={handleAddComment}
           onStudentUploadRevision={handleStudentUploadRevision}
+          focusRequest={paperFocus}
         />
       );
     }
@@ -597,7 +691,7 @@ export default function App() {
             return (
               <ResearchInformationForm
                 user={currentUser}
-                advisers={users.filter(u => u.role === 'adviser')}
+                advisers={users.filter(u => hasRole(u, 'adviser'))}
                 onSubmit={handleCreateTitleProposal}
                 onCancel={() => setShowStartForm(false)}
               />
@@ -631,24 +725,7 @@ export default function App() {
             />
           );
         } else if (currentUser?.role === 'adviser') {
-          return (
-            <DashboardAdviser
-              user={currentUser}
-              researchList={researchList}
-              versions={versions}
-              comments={comments}
-              consultations={consultations}
-              schedules={schedules}
-              rooms={rooms}
-              departments={departments}
-              courses={courses}
-              users={users}
-              onSelectResearch={(id) => setSelectedResearchId(id)}
-              onApproveManuscript={handleApproveManuscript}
-              onAddConsultation={handleAddConsultation}
-              onApproveConsultation={handleApproveConsultation}
-            />
-          );
+          return renderAdviserPage('home');
         } else if (currentUser?.role === 'coordinator') {
           return (
             <DashboardCoordinator
@@ -666,15 +743,7 @@ export default function App() {
           );
         } else if (currentUser?.role === 'panelist') {
           return (
-            <DashboardPanelist
-              user={currentUser}
-              schedules={schedules}
-              researchList={researchList}
-              evaluations={evaluations}
-              users={users}
-              onAddEvaluation={handleAddEvaluation}
-              onSelectResearch={(id) => setSelectedResearchId(id)}
-            />
+            renderPanelistPage('home')
           );
         } else if (currentUser?.role === 'admin') {
           return (
@@ -751,6 +820,7 @@ export default function App() {
                 versions={versions}
                 comments={comments}
                 user={currentUser}
+                users={users}
                 onBack={() => setActiveTab('dashboard')}
                 onAddComment={handleAddComment}
                       onStudentUploadRevision={handleStudentUploadRevision}
@@ -769,26 +839,11 @@ export default function App() {
         );
 
       case 'assigned-students':
-        if (currentUser?.role === 'adviser') {
-          return (
-            <DashboardAdviser
-              user={currentUser}
-              researchList={researchList}
-              versions={versions}
-              comments={comments}
-              consultations={consultations}
-              schedules={schedules}
-              rooms={rooms}
-              departments={departments}
-              courses={courses}
-              users={users}
-              onSelectResearch={(id) => setSelectedResearchId(id)}
-              onApproveManuscript={handleApproveManuscript}
-              onAddConsultation={handleAddConsultation}
-              onApproveConsultation={handleApproveConsultation}
-            />
-          );
-        }
+        if (currentUser?.role === 'adviser') return renderAdviserPage('groups');
+        break;
+
+      case 'consultations':
+        if (currentUser?.role === 'adviser') return renderAdviserPage('consultations');
         break;
 
       case 'coordinator-manuscripts':
@@ -830,19 +885,15 @@ export default function App() {
         break;
 
       case 'assigned-defenses':
-        if (currentUser?.role === 'panelist') {
-          return (
-            <DashboardPanelist
-              user={currentUser}
-              schedules={schedules}
-              researchList={researchList}
-              evaluations={evaluations}
-              users={users}
-              onAddEvaluation={handleAddEvaluation}
-              onSelectResearch={(id) => setSelectedResearchId(id)}
-            />
-          );
-        }
+        if (currentUser?.role === 'panelist') return renderPanelistPage('defenses');
+        break;
+
+      case 'panel-papers':
+        if (currentUser?.role === 'panelist') return renderPanelistPage('papers');
+        break;
+
+      case 'panel-scores':
+        if (currentUser?.role === 'panelist') return renderPanelistPage('scores');
         break;
 
       case 'document-review':
@@ -979,6 +1030,7 @@ export default function App() {
           setSelectedResearchId(null);
         }}
         onLogout={handleLogout}
+        onSwitchRole={handleSwitchRole}
         users={users}
         isSidebarOpen={isSidebarOpen}
         onCloseSidebar={() => setIsSidebarOpen(false)}
@@ -995,6 +1047,7 @@ export default function App() {
           onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
           onOpenProfile={() => setShowMyProfile(true)}
           activeTab={selectedResearchId ? 'manuscript-details' : activeTab}
+          onOpenNotification={handleOpenNotification}
         />
 
         {/* Dynamic content canvas */}

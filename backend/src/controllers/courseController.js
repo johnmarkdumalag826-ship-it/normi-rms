@@ -7,6 +7,7 @@ const listCourses = async (req, res) => {
 };
 
 const createCourse = async (req, res) => {
+  require('../utils/departments').forgetCourseDepartments();
   const course = await Course.create(req.body);
   res.status(201).json(course);
 };

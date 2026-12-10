@@ -3,6 +3,8 @@ const Research = require('../models/Research');
 const Room = require('../models/Room');
 const User = require('../models/User');
 const PanelAvailability = require('../models/PanelAvailability');
+const Evaluation = require('../models/Evaluation');
+const { rolesOf } = require('../utils/userView');
 const AppError = require('../utils/AppError');
 const { logAction } = require('../utils/audit');
 const { notifyMany } = require('../utils/notify');
@@ -27,7 +29,7 @@ const createSchedule = async (req, res, next) => {
   }
   if (forStudentAlone) {
     const student = await User.findById(studentId).catch(() => null);
-    if (!student || student.role !== 'student' || student.status !== 'active') {
+    if (!student || !rolesOf(student).includes('student') || student.status !== 'active') {
       return next(new AppError('Please choose a student with an active account.', 400));
     }
     if (await Research.exists({ studentIds: student._id })) {
@@ -79,6 +81,8 @@ const cancelSchedule = async (req, res, next) => {
 const deleteSchedule = async (req, res, next) => {
   const schedule = await Schedule.findByIdAndDelete(req.params.id);
   if (!schedule) return next(new AppError('Schedule not found', 404));
+  // Scores belong to a defense: they go with it, so none are left pointing nowhere (requirement 15).
+  await Evaluation.deleteMany({ scheduleId: schedule._id });
   if (schedule.type !== 'title_hearing') await Research.findByIdAndUpdate(schedule.researchId, { status: 'Approved by Adviser' });
   await logAction(req, 'DELETE_SCHEDULE', `Coordinator permanently deleted schedule ID ${req.params.id}`);
   res.status(204).send();
@@ -88,7 +92,8 @@ const deleteSchedule = async (req, res, next) => {
 const clearDraftSchedules = async (req, res) => {
   const drafts = await Schedule.find({ status: { $ne: 'completed' } });
   const researchIds = drafts.map((s) => s.researchId).filter(Boolean);
-  await Schedule.deleteMany({ status: { $ne: 'completed' } });
+  await Evaluation.deleteMany({ scheduleId: { $in: drafts.map((s) => s._id) } });
+  await Schedule.deleteMany({ _id: { $in: drafts.map((s) => s._id) } });
   await Research.updateMany({ _id: { $in: researchIds }, status: 'Scheduled' }, { status: 'Approved by Adviser' });
   await logAction(req, 'CLEAR_SCHEDULES', 'Coordinator cleared draft scheduling calendars.');
   res.json({ success: true });
@@ -111,7 +116,7 @@ const autoGenerate = async (req, res) => {
   const [existingSchedules, rooms, panelists, availabilities] = await Promise.all([
     Schedule.find({ status: 'scheduled' }),
     Room.find(),
-    User.find({ role: 'panelist' }),
+    User.find({ $and: [{ status: 'active' }, User.roleFilter('panelist')] }),
     PanelAvailability.find({ isAvailable: true }),
   ]);
 

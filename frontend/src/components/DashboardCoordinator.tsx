@@ -5,7 +5,7 @@ import {
 import { User, Research, Announcement, Room } from '../types';
 import {
   Avatar, Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, IconButton, Input, Modal, PageHeader, Select, Textarea,
-  announcementCategory, cx, formatDateLong,
+  announcementCategory, cx, formatDateLong, hasRole,
 } from '../ui';
 
 interface DashboardCoordinatorProps {
@@ -40,7 +40,7 @@ export default function DashboardCoordinator({
   // Papers approved by an adviser that still need a defense
   const readyPapers = researchList.filter(r => r.status === 'Approved by Adviser' || r.status === 'Pending Coordinator');
 
-  const students = users.filter(u => u.role === 'student');
+  const students = users.filter(u => hasRole(u, 'student'));
   const totalStudents = students.length;
   const totalApprovedArchives = researchList.filter(r => r.status === 'Completed' || r.status === 'Archived').length;
   const scheduledDefensesCount = researchList.filter(r => r.status === 'Scheduled').length;

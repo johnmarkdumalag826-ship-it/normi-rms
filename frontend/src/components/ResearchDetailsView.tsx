@@ -1,14 +1,15 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  FileText, History, MessageSquare, Send, Upload, Download,
+  FileText, History, MessageSquare, Send, Upload, Download, UserCheck, Eye,
 } from 'lucide-react';
 import { Research, ResearchVersion, ResearchComment, User, CommentAnchor } from '../types';
 import { resolveFileUrl, uploadFile, ApiError } from '../api/client';
 import { downloadFile, fileErrorMessage } from '../api/files';
 import { AnnotatedPaper } from './AnnotatedPaper';
+import { CommentThreads } from './CommentThreads';
 import {
   Alert, Badge, Button, Card, CardHeader, EmptyState, Input, Modal, PageHeader, ResearchStatusBadge, Select,
-  Textarea, cx, formatDateLong, formatDateTime, roleLabels, type PaperHighlight,
+  Textarea, formatDateTime, type PaperHighlight,
 } from '../ui';
 
 interface ResearchDetailsViewProps {
@@ -16,29 +17,30 @@ interface ResearchDetailsViewProps {
   versions: ResearchVersion[];
   comments: ResearchComment[];
   user: User;
+  // Everyone the signed-in person may see; used to show the student who their adviser is
+  users?: User[];
   onBack: () => void;
   onAddComment: (comment: ResearchComment) => void;
   onStudentUploadRevision: (
     researchId: string, title: string, abstract: string, fileName: string, fileUrl: string,
     type: 'adviser_check' | 'defense_manuscript',
   ) => void;
+  /** Requirement 10: open this version and point at this comment (from a notification). `n` changes on every request. */
+  focusRequest?: { versionId?: string; commentId?: string; n: number } | null;
 }
 
 const subtitles: Record<string, string> = {
   student: 'Follow your paper’s progress, read your adviser’s feedback, and send new versions.',
   adviser: 'Read this group’s paper, check each chapter, and leave feedback.',
-  panelist: 'Read the defense copy and leave your comments.',
+  panelist: 'Read the newest version, look back at older ones, and see the adviser’s comments. Leave your own comments.',
   coordinator: 'See this paper’s versions, chapters and comments.',
   admin: 'See this paper’s versions, chapters and comments.',
 };
 
-const chapterFilters = ['all', 'chapter1', 'chapter2', 'chapter3', 'chapter4', 'chapter5', 'general'] as const;
-type ChapterFilter = (typeof chapterFilters)[number];
-
 export default function ResearchDetailsView({
-  research, versions, comments, user, onBack, onAddComment, onStudentUploadRevision
+  research, versions, comments, user, users = [], onBack, onAddComment, onStudentUploadRevision, focusRequest,
 }: ResearchDetailsViewProps) {
-  const [activeChapterFilter, setActiveChapterFilter] = useState<ChapterFilter>('all');
+  const adviser = research.adviserId ? users.find(u => u.id === research.adviserId) : undefined;
   const [newCommentText, setNewCommentText] = useState('');
 
   // Student: send a new version
@@ -57,20 +59,19 @@ export default function ResearchDetailsView({
     downloadFile(storedUrl, name).catch(err => setFileNotice(fileErrorMessage(err)));
   };
 
-  // Filter version history based on role:
-  // Panelists see the defense manuscripts, advisers see the drafts for adviser checking.
-  const myVersions = versions.filter(v => {
-    if (v.researchId !== research.id) return false;
-    if (user.role === 'panelist') {
-      return v.type === 'defense_manuscript';
-    }
-    if (user.role === 'adviser') {
-      return v.type !== 'defense_manuscript';
-    }
-    return true; // Student, Coordinator, Admin see all
-  }).sort((a, b) => b.versionNumber - a.versionNumber);
+  // Every version of this paper, newest first. Everyone connected to the paper sees all of them,
+  // drafts and defense copies alike (requirements 11 and 13: the panel opens the newest by default
+  // and can still go back to older ones).
+  const myVersions = versions
+    .filter(v => v.researchId === research.id)
+    .sort((a, b) => b.versionNumber - a.versionNumber);
+  const newestVersion = myVersions[0];
 
-  const currentVersion = myVersions[0];
+  // The version open in the reader. Empty means "the newest".
+  const [shownVersionId, setShownVersionId] = useState('');
+  const currentVersion = myVersions.find(v => v.id === shownVersionId) ?? newestVersion;
+  const isOlderVersion = !!currentVersion && !!newestVersion && currentVersion.id !== newestVersion.id;
+  const paperComments = useMemo(() => comments.filter(c => c.researchId === research.id), [comments, research.id]);
 
   // Only people who check the paper can highlight text. Students read the highlights and reply in the comments.
   const canMark = user.role !== 'student';
@@ -101,15 +102,47 @@ export default function ResearchDetailsView({
     });
   };
 
-  const showInPaper = (id: string) => {
-    setFocus({ id, n: Date.now() });
+  const openVersion = (versionId: string) => {
+    setShownVersionId(versionId === newestVersion?.id ? '' : versionId);
+    setFocus(null);
     document.getElementById('paper-viewer')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   };
 
-  const activeComments = comments.filter(c =>
-    c.researchId === research.id &&
-    (activeChapterFilter === 'all' || c.chapter === activeChapterFilter)
-  );
+  // Requirement 10: a comment opens its own version, then points at its highlight.
+  const showComment = (c: ResearchComment) => {
+    const top = c.parentId ? paperComments.find(p => p.id === c.parentId) ?? c : c;
+    setShownVersionId(top.versionId === newestVersion?.id ? '' : top.versionId);
+    setFocus({ id: c.id, n: Date.now() });
+    setTimeout(() => {
+      const target = top.anchor ? document.getElementById('paper-viewer') : document.getElementById(`comment-${c.id}`);
+      target?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }, 50);
+  };
+
+  // From a notification: open that version and comment.
+  useEffect(() => {
+    if (!focusRequest) return;
+    const c = focusRequest.commentId ? paperComments.find(x => x.id === focusRequest.commentId) : undefined;
+    if (c) showComment(c);
+    else if (focusRequest.versionId) openVersion(focusRequest.versionId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusRequest?.n]);
+
+  const handleReply = (parent: ResearchComment, text: string) => {
+    onAddComment({
+      id: `comm-${Date.now()}`,
+      researchId: research.id,
+      versionId: parent.versionId,
+      parentId: parent.id,
+      authorId: user.id,
+      authorName: user.name,
+      authorRole: user.role,
+      chapter: parent.chapter,
+      text,
+      commentAt: new Date().toISOString(),
+      resolved: false,
+    });
+  };
 
   // ---- What the student may send, based on where the paper is ----
   const draftStatuses = ['Submitted', 'Under Review', 'Revision Required'];
@@ -183,7 +216,7 @@ export default function ResearchDetailsView({
       authorId: user.id,
       authorName: user.name,
       authorRole: user.role,
-      chapter: activeChapterFilter === 'all' ? 'general' : activeChapterFilter,
+      chapter: 'general',
       text: newCommentText,
       commentAt: new Date().toISOString(),
       resolved: false
@@ -191,8 +224,6 @@ export default function ResearchDetailsView({
 
     setNewCommentText('');
   };
-
-  const filterLabel = (f: ChapterFilter) => (f === 'all' ? 'All comments' : f === 'general' ? 'General' : `Chapter ${f.slice(-1)}`);
 
   return (
     <div className="space-y-6">
@@ -211,8 +242,16 @@ export default function ResearchDetailsView({
       {fileNotice && <Alert tone="danger" title="We could not open the file">{fileNotice}</Alert>}
 
       {user.role === 'student' && (
-        <Card>
+        <Card className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <ResearchStatusBadge status={research.status} explain />
+          <div className="flex items-start gap-3 sm:max-w-xs">
+            <UserCheck className="mt-0.5 h-6 w-6 shrink-0 text-emerald-700" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="text-sm text-slate-600">Your adviser</p>
+              <p className="text-base font-bold text-slate-900">{adviser ? adviser.name : 'Not assigned yet'}</p>
+              {adviser && <p className="break-words text-sm text-slate-600">{adviser.email}</p>}
+            </div>
+          </div>
         </Card>
       )}
 
@@ -222,11 +261,9 @@ export default function ResearchDetailsView({
             <Card padded={false}>
               <EmptyState
                 icon={FileText}
-                title={user.role === 'panelist' ? 'The defense copy has not been sent yet' : 'No paper has been uploaded yet'}
+                title="No paper has been uploaded yet"
                 description={
-                  user.role === 'panelist'
-                    ? 'When the students upload their defense copy for the panel, it will show here.'
-                    : user.role === 'student'
+                  user.role === 'student'
                       ? 'Use “Send a New Version” to upload your first file.'
                       : 'The students have not uploaded a file yet.'
                 }
@@ -234,12 +271,45 @@ export default function ResearchDetailsView({
             </Card>
           )}
 
+          {/* Which version is open (requirements 11 and 13) */}
+          {myVersions.length > 0 && (
+            <Card className="space-y-3">
+              <Select
+                label="Version shown"
+                value={currentVersion?.id ?? ''}
+                onChange={e => openVersion(e.target.value)}
+                hint="The newest version opens first. Choose an older one to read it and its comments."
+              >
+                {myVersions.map(v => (
+                  <option key={v.id} value={v.id}>
+                    Version {v.versionNumber}{v.type === 'defense_manuscript' ? ' (defense copy)' : ' (draft)'}
+                    {v.id === newestVersion?.id ? ' — newest' : ''} · sent {formatDateTime(v.submittedAt)}
+                  </option>
+                ))}
+              </Select>
+              {isOlderVersion && (
+                <Alert tone="warning" title={`You are reading Version ${currentVersion!.versionNumber}, not the newest`}>
+                  <span className="block">The newest is Version {newestVersion!.versionNumber}.</span>
+                  <Button variant="secondary" size="sm" className="mt-2" onClick={() => openVersion(newestVersion!.id)}>
+                    Go to the Newest Version
+                  </Button>
+                </Alert>
+              )}
+            </Card>
+          )}
+
+          {currentVersion && !currentVersion.fileUrl && (
+            <Alert tone="info" title={`Version ${currentVersion.versionNumber} has no file to show`}>
+              No file was saved for this version. Its comments are still listed on this page.
+            </Alert>
+          )}
+
           {/* The paper, with the highlights people made */}
           {currentVersion?.fileUrl && (
             <section id="paper-viewer" aria-labelledby="paper-title" className="scroll-mt-4 space-y-3">
               <div>
                 <h2 id="paper-title" className="text-base font-bold text-slate-900">
-                  Read the paper (Version {currentVersion.versionNumber})
+                  Read the paper (Version {currentVersion.versionNumber}{isOlderVersion ? ', an older version' : ''})
                 </h2>
                 <p className="text-sm text-slate-600">
                   {canMark
@@ -300,12 +370,25 @@ export default function ResearchDetailsView({
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge tone="info">Version {ver.versionNumber}</Badge>
+                        {ver.id === newestVersion?.id && <Badge tone="success">Newest</Badge>}
                         {ver.type === 'defense_manuscript' && <Badge tone="warning">Defense copy</Badge>}
+                        <Badge tone="neutral">
+                          {paperComments.filter(c => c.versionId === ver.id).length} comment(s)
+                        </Badge>
                       </div>
                       <p className="break-words text-sm font-semibold text-slate-900">{ver.fileName}</p>
                       <p className="text-xs text-slate-600">Sent {formatDateTime(ver.submittedAt)}</p>
                     </div>
-                    <div className="shrink-0">
+                    <div className="flex shrink-0 flex-wrap gap-2">
+                      <Button
+                        variant={ver.id === currentVersion?.id ? 'primary' : 'secondary'}
+                        size="sm"
+                        icon={Eye}
+                        aria-pressed={ver.id === currentVersion?.id}
+                        onClick={() => openVersion(ver.id)}
+                      >
+                        {ver.id === currentVersion?.id ? 'Open Now' : 'Open This Version'}
+                      </Button>
                       <Button
                         variant="secondary"
                         size="sm"
@@ -328,72 +411,25 @@ export default function ResearchDetailsView({
         <Card as="section" aria-labelledby="chat-title" className="flex flex-col lg:col-span-4 lg:max-h-[46rem]">
           <CardHeader
             title="Comments"
-            description="Talk about this paper here."
+            description="Each version has its own comments. Press Reply to answer one."
             icon={<MessageSquare className="h-5 w-5" aria-hidden="true" />}
           />
 
-          <div className="mb-3 flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Show comments for">
-            {chapterFilters.map(f => (
-              <button
-                key={f}
-                type="button"
-                aria-pressed={activeChapterFilter === f}
-                onClick={() => setActiveChapterFilter(f)}
-                className={cx(
-                  'tap-auto shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold cursor-pointer',
-                  activeChapterFilter === f
-                    ? 'border-blue-800 bg-blue-800 text-white'
-                    : 'border-slate-300 bg-white text-slate-700 hover:border-blue-700',
-                )}
-              >
-                {filterLabel(f)}
-              </button>
-            ))}
-          </div>
-
-          <div className="min-h-32 flex-1 space-y-3 overflow-y-auto pr-1">
-            {activeComments.length === 0 ? (
-              <p className="py-8 text-center text-sm text-slate-600">
-                No comments here yet. Write the first one below.
-              </p>
-            ) : (
-              activeComments.map(comm => (
-                <div
-                  key={comm.id}
-                  className={cx(
-                    'space-y-1 rounded-lg border p-3',
-                    focus?.id === comm.id ? 'border-orange-500 bg-orange-50 ring-2 ring-orange-300' : 'border-slate-200 bg-slate-50',
-                  )}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm">
-                    <span className="font-bold text-slate-900">
-                      {comm.authorName}
-                      <span className="ml-1.5 text-xs font-normal text-slate-600">({roleLabels[comm.authorRole] ?? comm.authorRole})</span>
-                    </span>
-                    <span className="text-xs text-slate-600">{formatDateLong(comm.commentAt)}</span>
-                  </div>
-                  {comm.anchor && (
-                    <blockquote className="border-l-4 border-yellow-400 bg-yellow-50 px-2 py-1 text-sm italic text-slate-800">
-                      “{comm.anchor.quote}”
-                    </blockquote>
-                  )}
-                  <p className="text-sm text-slate-800">{comm.text}</p>
-                  {comm.anchor && (
-                    comm.versionId === currentVersion?.id ? (
-                      <Button variant="secondary" size="sm" onClick={() => showInPaper(comm.id)}>Show in the paper</Button>
-                    ) : (
-                      <p className="text-xs text-slate-600">This comment is about an earlier version of the paper.</p>
-                    )
-                  )}
-                </div>
-              ))
-            )}
+          <div className="min-h-32 flex-1 overflow-y-auto pr-1">
+            <CommentThreads
+              comments={paperComments}
+              versions={myVersions}
+              shownVersionId={currentVersion?.id}
+              focusId={focus?.id}
+              onReply={handleReply}
+              onShow={showComment}
+            />
           </div>
 
           {currentVersion ? (
             <form onSubmit={handlePostComment} className="mt-4 space-y-3 border-t border-slate-200 pt-4">
               <Input
-                label={activeChapterFilter === 'all' ? 'Write a comment' : `Write a comment about ${filterLabel(activeChapterFilter).toLowerCase()}`}
+                label={`Write a comment on Version ${currentVersion.versionNumber}`}
                 required
                 value={newCommentText}
                 onChange={e => setNewCommentText(e.target.value)}
@@ -442,7 +478,7 @@ export default function ResearchDetailsView({
           </Select>
 
           <Input label="Research title" required value={newTitle} onChange={e => setNewTitle(e.target.value)} />
-          <Textarea label="Short summary (abstract)" required rows={4} value={newAbstract} onChange={e => setNewAbstract(e.target.value)} />
+          <Textarea label="Abstract" required rows={4} value={newAbstract} onChange={e => setNewAbstract(e.target.value)} />
 
           <div className="space-y-1.5">
             <label htmlFor="upload-file" className="block text-sm font-semibold text-slate-800">

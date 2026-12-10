@@ -23,15 +23,14 @@ const app = express();
 const allowedOrigins = String(process.env.CLIENT_URL || '').split(',').map((o) => o.trim().replace(/\/$/, '')).filter(Boolean);
 // ...and computer names on the network (for example http://DESKTOP-ABC:3001 or http://my-pc.local:3001).
 const privateNetworkOrigin = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|10(\.\d{1,3}){3}|192\.168(\.\d{1,3}){2}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2}|[a-z0-9][a-z0-9-]*(\.local)?)(:\d+)?$/i;
-app.use(cors({
-  origin: (origin, callback) => {
-    if (!origin) return callback(null, true); // not a browser (for example a script or a health check)
-    if (allowedOrigins.includes(origin)) return callback(null, true);
-    if (process.env.NODE_ENV !== 'production' && privateNetworkOrigin.test(origin)) return callback(null, true);
-    return callback(null, false);
-  },
-  credentials: true,
-}));
+// The same rule is used for the live-update connection (Socket.IO, requirement 7).
+const corsOrigin = (origin, callback) => {
+  if (!origin) return callback(null, true); // not a browser (for example a script or a health check)
+  if (allowedOrigins.includes(origin)) return callback(null, true);
+  if (process.env.NODE_ENV !== 'production' && privateNetworkOrigin.test(origin)) return callback(null, true);
+  return callback(null, false);
+};
+app.use(cors({ origin: corsOrigin, credentials: true }));
 app.use(express.json());
 app.use(cookieParser());
 app.use(morgan('dev'));
@@ -84,7 +83,12 @@ app.use((err, req, res, next) => {
 const PORT = process.env.PORT || 5000;
 
 if (require.main === module) {
-  app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+  // One web server for both the API and the live updates.
+  const server = require('http').createServer(app);
+  require('./utils/realtime').attach(server, corsOrigin);
+  server.listen(PORT, () => console.log(`Server running on port ${PORT} (live updates on)`));
 }
+
+app.corsOrigin = corsOrigin;
 
 module.exports = app;

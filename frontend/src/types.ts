@@ -23,7 +23,10 @@ export interface User {
   id: string;
   email: string;
   name: string;
+  /** For the signed-in person: the role they are acting as now. For others: their first role. */
   role: UserRole;
+  /** Every role this person holds (requirement 1). Adviser, Panel Member and Coordinator can be combined. */
+  roles: UserRole[];
   avatar?: string;
   departmentId?: string;
   courseId?: string;
@@ -60,9 +63,10 @@ export interface Research {
   schoolYearId: string;
   status: ResearchStatus;
   studentIds: string[]; // The first one is the group leader
-  memberNames?: string[]; // The other group members, as typed by the leader (they may have no account)
+  memberNames?: string[]; // Older records: members typed as names only
+  invitedEmails?: string[]; // Requirement 6: members' emails not registered yet (linked when they register)
   adviserId: string;
-  panelistIds: string[]; // Panelist User IDs
+  panelistIds?: string[]; // No longer used: the panel lives on the defense schedule
   createdAt: string;
   updatedAt: string;
   keywords: string[];
@@ -109,6 +113,8 @@ export interface ResearchComment {
   id: string;
   researchId: string;
   versionId: string;
+  /** Requirement 8: the comment this one answers (replies are one level deep, on the same version). */
+  parentId?: string | null;
   authorId: string;
   authorName: string;
   authorRole: UserRole;
@@ -129,6 +135,10 @@ export interface SystemNotification {
   type: 'info' | 'success' | 'warning' | 'error';
   read: boolean;
   createdAt: string;
+  /** Requirement 10: what the notification is about, so pressing it opens that place. */
+  researchId?: string;
+  versionId?: string;
+  commentId?: string;
 }
 
 export interface Announcement {

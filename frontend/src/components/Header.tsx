@@ -10,10 +10,12 @@ interface HeaderProps {
   onToggleSidebar: () => void;
   onOpenProfile: () => void;
   activeTab: string;
+  /** Requirement 10: open what a notification is about (its paper, version and comment). */
+  onOpenNotification?: (n: SystemNotification) => void;
 }
 
 export default function Header({
-  user, notifications, onMarkNotificationsAsRead, onToggleSidebar, onOpenProfile, activeTab,
+  user, notifications, onMarkNotificationsAsRead, onToggleSidebar, onOpenProfile, activeTab, onOpenNotification,
 }: HeaderProps) {
   const [showNotifDropdown, setShowNotifDropdown] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
@@ -108,6 +110,15 @@ export default function Header({
                         </p>
                         <p className="text-sm text-slate-700">{n.message}</p>
                         <p className="text-xs text-slate-600">{formatDateTime(n.createdAt)}</p>
+                        {n.researchId && onOpenNotification && (
+                          <button
+                            type="button"
+                            onClick={() => { onOpenNotification(n); setShowNotifDropdown(false); }}
+                            className="tap-auto mt-1 cursor-pointer text-sm font-semibold text-blue-800 underline hover:text-blue-900"
+                          >
+                            {n.commentId ? 'Open the comment' : n.versionId ? 'Open this version' : 'Open the paper'}
+                          </button>
+                        )}
                       </div>
                     </li>
                   ))

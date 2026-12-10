@@ -23,6 +23,14 @@ export async function fetchCurrentUser(): Promise<User | null> {
   }
 }
 
+// Act as another of your own roles (requirement 1). The server issues a new token, so its
+// permission checks follow the chosen role too, not just the menu.
+export async function switchRole(role: User['role']): Promise<User> {
+  const res = await api.post('/auth/switch-role', { role });
+  setToken(res.token);
+  return res.user;
+}
+
 export async function logout() {
   try {
     await api.post('/auth/logout');
@@ -37,8 +45,9 @@ export interface SignUpDetails {
   name: string;
   email: string;
   password: string;
-  role: 'student' | 'adviser' | 'panelist' | 'coordinator';
-  /** Required when role is 'student'. */
+  /** ['student'], or one or more of 'panelist', 'adviser' (Instructor) and 'coordinator'. */
+  roles: Array<'student' | 'adviser' | 'panelist' | 'coordinator'>;
+  /** Needed for Student, Instructor/Adviser and Coordinator. */
   departmentId?: string;
   courseId?: string;
 }

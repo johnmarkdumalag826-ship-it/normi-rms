@@ -33,7 +33,7 @@ You need [Node.js](https://nodejs.org) and a MongoDB database (a free MongoDB At
    | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USER`, `EMAIL_PASS` | Used to send "forgot password" codes. With Gmail: turn on 2-Step Verification, then create an [App Password](https://myaccount.google.com/apppasswords) and use it as `EMAIL_PASS` (not your normal Gmail password) |
    | `EMAIL_FROM` | Optional; the "from" address for those emails. Defaults to `EMAIL_USER` |
 
-   Never share or upload the `.env` file. It is already listed in `.gitignore`. Until the `EMAIL_*` settings are filled in, "Forgot your password?" will show an error instead of sending a code — everything else works without them.
+   Never share or upload the `.env` file. It is already listed in `.gitignore`. Until the `EMAIL_*` settings are filled in, "Forgot your password?" will show an error instead of sending a code — everything else works without them. After filling them in, run `npm run test-email` to send yourself a test email (add an address after `--` to send it elsewhere), then restart the server.
 3. **Add the school's starting data** (departments, courses, school years and rooms):
    ```bash
    npm run seed

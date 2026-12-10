@@ -5,6 +5,7 @@ import {
 import { User as UserType, Research, ResearchVersion, ResearchComment, CommentAnchor } from '../types';
 import { downloadFile, openFile, fileErrorMessage } from '../api/files';
 import { AnnotatedPaper } from './AnnotatedPaper';
+import { CommentThreads } from './CommentThreads';
 import {
   Alert, Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, PageHeader, Select, Textarea, type PaperHighlight,
   chapterNames, cx, formatDate, formatDateLong, getResearchStatus,
@@ -106,6 +107,7 @@ export default function DocumentReview({
   };
 
   const showComment = (c: ResearchComment) => {
+    // Requirement 10: open the comment's own version first.
     if (c.versionId !== currentVersion?.id) setSelectedVersionId(c.versionId);
     setFocus({ id: c.id, n: Date.now() });
   };
@@ -317,7 +319,7 @@ export default function DocumentReview({
                     <p className="text-sm text-slate-700">Comments are saved and the students can read them.</p>
                     <form onSubmit={handleAddGeneralComment} className="space-y-3">
                       <Textarea
-                        label="Write a comment"
+                        label={currentVersion ? `Write a comment on Version ${currentVersion.versionNumber}` : 'Write a comment'}
                         required
                         rows={3}
                         value={commentText}
@@ -327,45 +329,20 @@ export default function DocumentReview({
                       <Button type="submit" icon={MessageSquare} fullWidth>Post Comment</Button>
                     </form>
 
-                    <ul className="max-h-72 space-y-3 overflow-y-auto border-t border-slate-200 pt-3">
-                      {currentComments.length === 0 ? (
-                        <li className="py-4 text-center text-sm text-slate-600">No comments for this paper yet.</li>
-                      ) : (
-                        currentComments.map(c => (
-                          <li
-                            key={c.id}
-                            id={`comment-${c.id}`}
-                            className={cx(
-                              'space-y-1 rounded-lg border p-3',
-                              focus?.id === c.id ? 'border-orange-500 bg-orange-50 ring-2 ring-orange-300' : 'border-slate-200 bg-slate-50',
-                            )}
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-1 text-sm">
-                              <span className="font-bold text-slate-900">{c.authorName}</span>
-                              <span className="text-xs text-slate-600">{formatDate(c.commentAt)}</span>
-                            </div>
-                            {c.anchor ? (
-                              <>
-                                <blockquote className="border-l-4 border-yellow-400 bg-yellow-50 px-2 py-1 text-sm italic text-slate-800">
-                                  “{c.anchor.quote}”
-                                </blockquote>
-                                <p className="text-sm text-slate-800">{c.text}</p>
-                                <Button variant="secondary" size="sm" onClick={() => showComment(c)}>
-                                  {c.versionId === currentVersion?.id
-                                    ? 'Show in the paper'
-                                    : `Open Version ${versions.find(v => v.id === c.versionId)?.versionNumber ?? ''} to see it`}
-                                </Button>
-                              </>
-                            ) : (
-                              <>
-                                <Badge tone="info">{chapterNames[c.chapter] ?? c.chapter}</Badge>
-                                <p className="text-sm text-slate-800">{c.text}</p>
-                              </>
-                            )}
-                          </li>
-                        ))
-                      )}
-                    </ul>
+                    <div className="max-h-[28rem] overflow-y-auto border-t border-slate-200 pt-3">
+                      <CommentThreads
+                        comments={currentComments}
+                        versions={selectedVersions}
+                        shownVersionId={currentVersion?.id}
+                        focusId={focus?.id}
+                        onShow={showComment}
+                        onReply={(parent, text) => onAddComment({
+                          id: `comm-${Date.now()}`, researchId: parent.researchId, versionId: parent.versionId, parentId: parent.id,
+                          authorId: user.id, authorName: user.name, authorRole: user.role, chapter: parent.chapter, text,
+                          commentAt: new Date().toISOString(), resolved: false,
+                        })}
+                      />
+                    </div>
                   </div>
                 )}
 

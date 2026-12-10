@@ -3,10 +3,13 @@ const {
   listSchedules, createSchedule, updateSchedule, cancelSchedule, deleteSchedule, clearDraftSchedules, autoGenerate,
 } = require('../controllers/scheduleController');
 const { protect, requireRole } = require('../middleware/auth');
+const { announceChanges, realtime } = require('../middleware/liveUpdate');
 
 const router = express.Router();
 
 router.use(protect);
+// Requirement 7: open browsers reload the defense schedule after any change.
+router.use(announceChanges(() => realtime.schedulesChanged()));
 
 router.get('/', listSchedules);
 router.post('/', requireRole('coordinator', 'admin'), createSchedule);

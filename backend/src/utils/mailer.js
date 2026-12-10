@@ -12,7 +12,8 @@ const getTransporter = () => {
     host: EMAIL_HOST,
     port: Number(EMAIL_PORT) || 587,
     secure: Number(EMAIL_PORT) === 465,
-    auth: { user: EMAIL_USER, pass: EMAIL_PASS },
+    // Gmail shows App Passwords in groups of four ("abcd efgh ijkl mnop"); the spaces are not part of it.
+    auth: { user: EMAIL_USER, pass: EMAIL_PASS.replace(/\s+/g, '') },
   });
   return transporter;
 };

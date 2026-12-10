@@ -7,7 +7,7 @@ import { Schedule, Room, User, Research } from '../types';
 import {
   Alert, Badge, Button, Card, ConfirmDialog, EmptyState, IconButton, Input, Modal, PageHeader, Select, StatusBadge,
   cx, defenseTypeLabels, formatDate, formatDateLong, formatDateAndTime, formatTime, scheduleStatus,
-  noResearchYetLabel, scheduleSubjectId, studentSubjectId, subjectStudentId,
+  noResearchYetLabel, scheduleSubjectId, studentSubjectId, subjectStudentId, hasRole,
 } from '../ui';
 
 interface SchedulerCalendarProps {
@@ -56,8 +56,8 @@ export default function SchedulerCalendar({
   const [formAdviserId, setFormAdviserId] = useState('');
   const [formStatus, setFormStatus] = useState<'scheduled' | 'completed' | 'cancelled'>('scheduled');
 
-  const registeredAdvisers = useMemo(() => users.filter(u => u.role === 'adviser'), [users]);
-  const registeredPanelists = useMemo(() => users.filter(u => u.role === 'panelist'), [users]);
+  const registeredAdvisers = useMemo(() => users.filter(u => hasRole(u, 'adviser')), [users]);
+  const registeredPanelists = useMemo(() => users.filter(u => hasRole(u, 'panelist')), [users]);
 
   const getRoomName = (roomId: string) => {
     if (roomId === 'online') return 'Online meeting';
@@ -99,7 +99,7 @@ export default function SchedulerCalendar({
 
   // Students who have not added any research yet: the coordinator can still book their title hearing
   const studentsWithoutResearch = useMemo(
-    () => users.filter(u => u.role === 'student' && u.status === 'active' && !researchList.some(r => r.studentIds.includes(u.id))),
+    () => users.filter(u => hasRole(u, 'student') && u.status === 'active' && !researchList.some(r => r.studentIds.includes(u.id))),
     [users, researchList],
   );
   const formIsStudentAlone = !!subjectStudentId(formResearchId);

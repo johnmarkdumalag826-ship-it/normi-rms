@@ -16,8 +16,9 @@ const AppError = require('../utils/AppError');
 //   Admin ............... every file
 //   Coordinator ......... every paper file and version
 //   Adviser ............. the papers and versions of their own student groups
-//   Student ............. their own group's files, their own uploads, and PUBLISHED papers
-//   Panel Member ........ defense copies of papers they are scheduled for, and PUBLISHED papers
+//   Student ............. every file of their own group (any member: requirement 6), their own uploads, and PUBLISHED papers
+//   Panel Member ........ every version of papers they are scheduled for (drafts too, so they can follow the
+//                         adviser's comments: requirements 12 and 13), and PUBLISHED papers
 //   Anyone signed in .... the main file of a PUBLISHED paper (status Completed or Archived)
 
 const UPLOAD_DIR = path.resolve('uploads');
@@ -57,16 +58,16 @@ async function canAccess(user, filename) {
   for (const paper of papers) {
     if (PUBLISHED.includes(paper.status)) return true;
     if (user.role === 'coordinator' || isMember(paper)) return true;
-    if (user.role === 'panelist' && (await isOnPanel(paper._id))) return true;
+    if (await isOnPanel(paper._id)) return true;
   }
 
   // 2) A file sent as a version (a draft for the adviser, or a defense copy for the panel)
-  const versions = await ResearchVersion.find({ fileUrl: endsWithName }).select('researchId type');
+  const versions = await ResearchVersion.find({ $or: [{ fileUrl: endsWithName }, { annotatedFileUrl: endsWithName }] }).select('researchId type');
   for (const version of versions) {
     const paper = await Research.findById(version.researchId).select('status adviserId studentIds');
     if (!paper) continue;
     if (user.role === 'coordinator' || isMember(paper)) return true;
-    if (user.role === 'panelist' && version.type === 'defense_manuscript' && (await isOnPanel(paper._id))) return true;
+    if (await isOnPanel(paper._id)) return true;
   }
 
   return false;

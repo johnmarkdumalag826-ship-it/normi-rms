@@ -11,6 +11,7 @@ const mongoose = require('mongoose');
 const http = require('http');
 const User = require('../src/models/User');
 const mailer = require('../src/utils/mailer');
+const revisionChecks = require('./revision-checks');
 
 let failures = 0;
 
@@ -144,7 +145,9 @@ async function main() {
   assert(signUp.status === 201, 'a new student can ask for an account, with a department and course -> 201');
   const created = await User.findOne({ email: 'new.student@test.local' });
   assert(created && created.status === 'pending', 'the new account starts as "pending"');
-  assert(String(created.departmentId) === String(dept._id) && String(created.courseId) === String(course._id), "their department and course are saved");
+  // 3NF: with a program, only the program is stored; the department is looked up from it.
+  const { departmentOf } = require('../src/utils/departments');
+  assert(String(await departmentOf(created)) === String(dept._id) && String(created.courseId) === String(course._id), "their program is saved and their department follows from it");
   // Advisers pick a department and a program; coordinators pick only a department.
   // (Sign-ups are limited to 10 per hour per address, so keep these few.)
   const reg = (extra) => request(server, 'POST', '/api/auth/register', { password: 'new-person-1', ...extra });
@@ -152,7 +155,7 @@ async function main() {
   assert(advNoProgram.status === 400, 'an adviser cannot register with a department but no program -> 400');
   const advOk = await reg({ email: 'adv.ok@test.local', name: 'Adv Ok', role: 'adviser', departmentId: dept._id, courseId: course._id });
   const advUser = await User.findOne({ email: 'adv.ok@test.local' });
-  assert(advOk.status === 201 && String(advUser.departmentId) === String(dept._id) && String(advUser.courseId) === String(course._id), 'an adviser registers with a department and a program, both saved -> 201');
+  assert(advOk.status === 201 && String(await departmentOf(advUser)) === String(dept._id) && String(advUser.courseId) === String(course._id), 'an adviser registers with a department and a program, both saved -> 201');
   const coordNoDept = await reg({ email: 'coord.nodept@test.local', name: 'Coord', role: 'coordinator' });
   assert(coordNoDept.status === 400, 'a coordinator cannot register without a department -> 400');
   const coordOk = await reg({ email: 'coord.ok@test.local', name: 'Coord Ok', role: 'coordinator', departmentId: dept._id, courseId: course._id });
@@ -383,7 +386,9 @@ async function main() {
   assert(uploadResult.status === 201 && uploadResult.body.url.startsWith('uploads/'), 'real file upload via multer -> 201 + uploads/ url');
 
   console.log('\n--- A new title proposal\'s Version 1 uses the real uploaded file ---');
-  const mainDocUpload = await uploadAs(secondStudent.token, 'real-main-doc.pdf', '%PDF-1.4 a real main document');
+  // Each student belongs to one group, so a third student sends this paper.
+  const thirdStudent = await makeUser({ email: 'student3@test.local', name: 'Third Student', role: 'student', courseId: course._id }, 'student-pass-4');
+  const mainDocUpload = await uploadAs(thirdStudent.token, 'real-main-doc.pdf', '%PDF-1.4 a real main document');
   assert(mainDocUpload.status === 201, 'the main document is uploaded before submitting the title -> 201');
   const proposalWithFile = await request(server, 'POST', '/api/research', {
     title: 'Real File Test', abstract: 'Checks Version 1 points at the real upload, not a fabricated path.', adviserId,
@@ -393,17 +398,17 @@ async function main() {
       id: 'pf-1', name: 'real-main-doc.pdf', url: mainDocUpload.body.url, size: mainDocUpload.body.size,
       uploadedAt: new Date().toISOString(), category: 'proposal_document',
     }],
-  }, secondStudent.token);
+  }, thirdStudent.token);
   assert(proposalWithFile.status === 201, 'student submits a title with a real uploaded main document -> 201');
   assert(
     JSON.stringify(proposalWithFile.body.memberNames) === JSON.stringify(['Juan dela Cruz', 'Maria Santos', '42']),
     'the group members typed on the form are saved (trimmed, blanks dropped)',
   );
   assert(proposalWithFile.body.studentIds.length === 1, 'the person who sends the paper is the one group leader account');
-  const proposalVersions = await request(server, 'GET', `/api/research/${proposalWithFile.body.id}/versions`, null, secondStudent.token);
+  const proposalVersions = await request(server, 'GET', `/api/research/${proposalWithFile.body.id}/versions`, null, thirdStudent.token);
   const v1 = proposalVersions.body[0];
   assert(v1 && v1.fileUrl === mainDocUpload.body.url, "Version 1's fileUrl is the real uploaded file's url, not a fabricated 'manuscripts/' path");
-  const v1Access = await request(server, 'POST', '/api/uploads/access', { file: v1.fileUrl }, secondStudent.token);
+  const v1Access = await request(server, 'POST', '/api/uploads/access', { file: v1.fileUrl }, thirdStudent.token);
   assert(v1Access.status === 200, 'that file is actually openable, end to end -> 200');
 
   console.log('\n--- A title hearing is a defense type that does not move the paper along ---');
@@ -416,10 +421,10 @@ async function main() {
   assert(badType.status === 400, 'an unknown defense type is refused -> 400');
   const hearing = await request(server, 'POST', '/api/schedules', hearingBody, coordinatorToken);
   assert(hearing.status === 201 && hearing.body.type === 'title_hearing', 'coordinator schedules a Title Hearing -> 201');
-  const afterHearing = await request(server, 'GET', `/api/research/${hearingPaperId}`, null, secondStudent.token);
+  const afterHearing = await request(server, 'GET', `/api/research/${hearingPaperId}`, null, thirdStudent.token);
   assert(afterHearing.body.status === 'Submitted', 'a Title Hearing does not change the paper\'s status (not "Scheduled")');
   await request(server, 'PATCH', `/api/schedules/${hearing.body.id}/cancel`, null, coordinatorToken);
-  const afterCancel = await request(server, 'GET', `/api/research/${hearingPaperId}`, null, secondStudent.token);
+  const afterCancel = await request(server, 'GET', `/api/research/${hearingPaperId}`, null, thirdStudent.token);
   assert(afterCancel.body.status === 'Submitted', 'cancelling a Title Hearing does not mark the paper "Approved by Adviser"');
 
   console.log('\n--- Uploaded files are private ---');
@@ -458,8 +463,13 @@ async function main() {
 
   const strangerAsks = await request(server, 'POST', '/api/uploads/access', { file: draftFile }, secondStudent.token);
   assert(strangerAsks.status === 403, 'a student from another group cannot get a link to the draft -> 403');
-  const strangerPanelist = await request(server, 'POST', '/api/uploads/access', { file: draftFile }, panelistTokens[0].token);
-  assert(strangerPanelist.status === 403, 'a panel member cannot get a link to an adviser draft -> 403');
+  // Requirements 12 and 13: a panel member of this paper's defense may read its drafts too...
+  const panelDraft = await request(server, 'POST', '/api/uploads/access', { file: draftFile }, panelistTokens[0].token);
+  assert(panelDraft.status === 200, 'a panel member of this paper can open its adviser draft -> 200');
+  // ...but a panel member who is not on its panel may not.
+  const otherPanelist = await makeUser({ email: 'panelist9@test.local', name: 'Not On This Panel', role: 'panelist' }, 'panel-pass-9');
+  const strangerPanelist = await request(server, 'POST', '/api/uploads/access', { file: draftFile }, otherPanelist.token);
+  assert(strangerPanelist.status === 403, 'a panel member who is not on its panel cannot open the draft -> 403');
 
   const ownerLink = await request(server, 'POST', '/api/uploads/access', { file: draftFile, mode: 'view' }, studentToken);
   assert(ownerLink.status === 200 && ownerLink.body.path.startsWith(`/uploads/${draftFile}?ft=`), 'the student who uploaded it gets a link -> 200');
@@ -500,6 +510,8 @@ async function main() {
   assert(publicRead.status === 200, 'any signed-in student can read a PUBLISHED paper\'s file -> 200');
   const stillPrivate = await request(server, 'POST', '/api/uploads/access', { file: draftFile }, secondStudent.token);
   assert(stillPrivate.status === 403, 'the same student still cannot read the private draft -> 403');
+
+  await revisionChecks({ server, request, assert, dept, course, adviserToken, adviserId, studentToken, researchId, draftId, panelistTokens, coordinatorToken, adminToken, secondStudent, otherPanelist });
 
   server.close();
   await mongoose.disconnect();
