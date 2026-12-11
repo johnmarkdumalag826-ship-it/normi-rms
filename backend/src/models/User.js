@@ -35,6 +35,8 @@ const userSchema = new mongoose.Schema({
   resetCodeHash: { type: String, select: false },
   resetCodeExpires: { type: Date, select: false },
   resetCodeAttempts: { type: Number, default: 0, select: false },
+  // When the password last changed: sign-in tokens made before then stop working.
+  passwordChangedAt: { type: Date, select: false },
 }, { timestamps: true, strict: true });
 
 // Older records saved a single `role` before accounts could hold several. Until the migration
@@ -53,6 +55,7 @@ userSchema.pre('validate', function () {
 userSchema.pre('save', async function () {
   if (!this.isModified('password')) return;
   this.password = await bcrypt.hash(this.password, 10);
+  if (!this.isNew) this.passwordChangedAt = new Date();
 });
 
 userSchema.methods.comparePassword = function (candidate) {

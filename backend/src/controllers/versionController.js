@@ -5,7 +5,8 @@ const Schedule = require('../models/Schedule');
 const AppError = require('../utils/AppError');
 const { logAction } = require('../utils/audit');
 const { notify, notifyMany } = require('../utils/notify');
-const { isAdviser, isConnected, connectedResearchIds } = require('../utils/access');
+const { isAdviser, isMember, isConnected, connectedResearchIds } = require('../utils/access');
+const { assertOwnUploads } = require('../utils/files');
 const realtime = require('../utils/realtime');
 
 const blankChapters = () => ({
@@ -21,8 +22,13 @@ const blankChapters = () => ({
 const addVersion = async (req, res, next) => {
   const researchId = req.params.id;
   const { title, abstract, fileName, fileUrl, type } = req.body;
-  const research = await Research.findById(researchId);
+  const research = await Research.findById(researchId).catch(() => null);
   if (!research) return next(new AppError('Research not found', 404));
+  // Only the group's own members send versions (requirement 6), and every version is a real file
+  // that the sender uploaded (requirement 11: an old version must still open).
+  if (!isMember(req.user, research)) return next(new AppError('Only the group’s members can send a new version.', 403));
+  if (!fileUrl || !fileName) return next(new AppError('Please choose the file to send.', 400));
+  await assertOwnUploads(req.user, [fileUrl]);
 
   const last = await ResearchVersion.findOne({ researchId }).sort({ versionNumber: -1 }).select('versionNumber');
   const versionType = type === 'defense_manuscript' ? 'defense_manuscript' : 'adviser_check';
@@ -128,6 +134,8 @@ const annotateVersion = async (req, res, next) => {
   if (!version) return next(new AppError('Version not found', 404));
   const research = await Research.findById(version.researchId);
   if (!research || !isAdviser(req.user, research)) return next(new AppError('Only this paper’s adviser can attach a marked-up file.', 403));
+  if (!annotatedFileUrl) return next(new AppError('Please choose the marked-up file.', 400));
+  await assertOwnUploads(req.user, [annotatedFileUrl], [version.annotatedFileUrl].filter(Boolean));
   version.annotatedFileUrl = annotatedFileUrl;
   version.annotatedFileName = annotatedFileName;
   await version.save();

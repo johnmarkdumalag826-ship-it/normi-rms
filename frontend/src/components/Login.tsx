@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
-import { User, UserRole, Department, Course } from '../types';
+import { User, UserRole, Department, Course, Announcement } from '../types';
+import AnnouncementsList from './AnnouncementsList';
 import { login as loginRequest, signUp, forgotPassword, resetPassword } from '../api/auth';
 import { listDepartments, listCourses } from '../api/lookups';
 import { ApiError, API_URL } from '../api/client';
@@ -8,6 +9,8 @@ import { Alert, BrandLogo, Button, Card, IconButton, Input, Select, roleDescript
 
 interface LoginProps {
   onLoginSuccess: (user: User) => void;
+  /** Shown below the sign-in box: everyone may read them, even before signing in. */
+  announcements?: Announcement[];
 }
 
 // Admin accounts are never made here: they are created by the school's technical team.
@@ -27,7 +30,7 @@ type Screen = 'sign-in' | 'sign-up' | 'sent' | 'forgot';
 const needsDepartment = (roles: SignUpRole[]) => roles.some(r => r !== 'panelist');
 const needsProgram = (roles: SignUpRole[]) => roles.some(r => r === 'student' || r === 'adviser');
 
-export default function Login({ onLoginSuccess }: LoginProps) {
+export default function Login({ onLoginSuccess, announcements = [] }: LoginProps) {
   const [screen, setScreen] = useState<Screen>('sign-in');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -480,6 +483,8 @@ export default function Login({ onLoginSuccess }: LoginProps) {
             </form>
           )}
         </Card>
+
+        <AnnouncementsList announcements={announcements} limit={3} />
       </div>
     </div>
   );

@@ -95,6 +95,27 @@ async function main() {
     return { token: login.body.token, id: login.body.user && login.body.user.id };
   }
 
+  async function uploadAs(token, fileName, content) {
+    const boundary = '----smoketestboundary';
+    const multipartBody =
+      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${fileName}"\r\nContent-Type: application/pdf\r\n\r\n${content}\r\n--${boundary}--\r\n`;
+    return new Promise((resolve, reject) => {
+      const req = http.request(
+        { hostname: 'localhost', port: server.address().port, path: '/api/uploads', method: 'POST',
+          headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}`, 'Content-Length': Buffer.byteLength(multipartBody), Authorization: `Bearer ${token}` } },
+        (res) => { let raw = ''; res.on('data', (c) => (raw += c)); res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(raw) })); },
+      );
+      req.on('error', reject);
+      req.write(multipartBody);
+      req.end();
+    });
+  }
+  // A paper must start with a main document the student uploaded, so tests upload one first.
+  async function mainDocFor(token, name = 'main.pdf') {
+    const u = await uploadAs(token, name, '%PDF-1.4 main document');
+    return [{ name, url: u.body.url, size: u.body.size, category: 'proposal_document' }];
+  }
+
   console.log('\n--- Auth: login ---');
   const adviser = await makeUser({ email: 'adviser@test.local', name: 'Dr. Test Adviser', role: 'adviser', departmentId: dept._id }, 'adviser-pass-1');
   assert(!!adviser.token, 'adviser can sign in -> token');
@@ -103,7 +124,7 @@ async function main() {
 
   const student = await makeUser({ email: 'student@test.local', name: 'Test Student', role: 'student', departmentId: dept._id, courseId: course._id }, 'student-pass-1');
   assert(!!student.token, 'student can sign in -> token');
-  const studentToken = student.token;
+  let studentToken = student.token; // replaced after each password change (older sign-ins stop working)
 
   const panelistTokens = [];
   for (let i = 1; i <= 3; i++) {
@@ -199,6 +220,10 @@ async function main() {
 
   const setOwnPassword = await request(server, 'PATCH', '/api/auth/change-password', { currentPassword: 'student-pass-1', newPassword: 'student-pass-2' }, studentToken);
   assert(setOwnPassword.status === 200, 'the student changes their own password -> 200');
+  const staleAfterChange = await request(server, 'GET', '/api/auth/me', null, studentToken);
+  assert(staleAfterChange.status === 401, 'a sign-in made before the password change stops working -> 401');
+  assert(typeof setOwnPassword.body.token === 'string', 'the browser that changed the password gets a new sign-in');
+  studentToken = setOwnPassword.body.token;
 
   const oldPwGone = await request(server, 'POST', '/api/auth/login', { email: 'student@test.local', password: 'student-pass-1' });
   assert(oldPwGone.status === 401, 'the old password stops working once changed -> 401');
@@ -234,6 +259,9 @@ async function main() {
   assert(oldPwGoneAfterReset.status === 401, 'the old password stops working once reset');
   const newPwFromReset = await request(server, 'POST', '/api/auth/login', { email: 'student@test.local', password: 'student-pass-3' });
   assert(newPwFromReset.status === 200, 'signing in with the emailed-code password works');
+  const staleAfterReset = await request(server, 'GET', '/api/auth/me', null, studentToken);
+  assert(staleAfterReset.status === 401, 'a sign-in made before the reset stops working -> 401');
+  studentToken = newPwFromReset.body.token;
 
   const reuseCode = await request(server, 'POST', '/api/auth/reset-password', { email: 'student@test.local', code: firstCode, newPassword: 'another-pass-1' });
   assert(reuseCode.status === 400, 'a code cannot be used twice -> 400');
@@ -271,7 +299,7 @@ async function main() {
   const published = await request(server, 'POST', '/api/research/archived', {
     title: 'A Finished Paper', abstract: 'Already defended.', departmentId: dept._id, courseId: course._id,
     schoolYearId: schoolYear._id, adviserId, keywords: ['test'],
-    proposalFiles: [{ name: 'finished.pdf', url: 'http://localhost/uploads/finished.pdf', size: 1234, category: 'proposal_document' }],
+    proposalFiles: await mainDocFor(adminToken, 'finished.pdf'),
   }, adminToken);
   assert(published.status === 201, 'admin publishes a finished paper -> 201');
   assert(Array.isArray(published.body.proposalFiles) && published.body.proposalFiles.length === 1, 'the PDF is saved with the paper');
@@ -292,7 +320,7 @@ async function main() {
   console.log('\n--- Research lifecycle ---');
   const createRes = await request(server, 'POST', '/api/research', {
     title: 'AI-Powered Campus Navigation System', abstract: 'A capstone project abstract.', keywords: ['ai', 'navigation'],
-    adviserId, fileName: 'proposal-v1.pdf',
+    adviserId, fileName: 'proposal-v1.pdf', proposalFiles: await mainDocFor(studentToken, 'proposal-v1.pdf'),
   }, studentToken);
   assert(createRes.status === 201 && createRes.body.status === 'Submitted', 'student creates research proposal -> Submitted');
   const researchId = createRes.body.id;
@@ -304,7 +332,7 @@ async function main() {
   assert(approve.status === 200 && approve.body.status === 'Approved by Adviser', 'adviser approves manuscript -> Approved by Adviser');
 
   const notifs = await request(server, 'GET', '/api/notifications', null, studentToken);
-  assert(notifs.status === 200 && notifs.body.some((n) => n.title === 'Manuscript Vetted'), 'student received approval notification');
+  assert(notifs.status === 200 && notifs.body.some((n) => n.title === 'Draft approved'), 'student received approval notification');
 
   console.log('\n--- Scheduling ---');
   const schedule = await request(server, 'POST', '/api/schedules', {
@@ -340,6 +368,7 @@ async function main() {
   const secondStudent = await makeUser({ email: 'student2@test.local', name: 'Second Student', role: 'student', departmentId: dept._id, courseId: course._id }, 'student-pass-3');
   const secondCreate = await request(server, 'POST', '/api/research', {
     title: 'Blockchain-Based Voting System', abstract: 'Another abstract.', adviserId, fileName: 'proposal2.pdf',
+    proposalFiles: await mainDocFor(secondStudent.token, 'proposal2.pdf'),
   }, secondStudent.token);
   await request(server, 'POST', `/api/research/${secondCreate.body.id}/approve`, { decision: 'Approve' }, adviserToken);
 
@@ -353,8 +382,15 @@ async function main() {
   }, panelistTokens[0].token);
   assert(evaluation.status === 201 && evaluation.body.totalScore === 91, 'panelist submits evaluation, totalScore computed server-side');
 
+  const afterOne = await request(server, 'GET', `/api/research/${researchId}`, null, studentToken);
+  assert(afterOne.body.status === 'Scheduled', 'one score alone does not decide the paper (2 panel members still to score)');
+  for (const p of panelistTokens.slice(1)) {
+    await request(server, 'POST', '/api/evaluations', {
+      scheduleId: schedule.body.id, score1: 17, score2: 26, score3: 26, score4: 17, comment: 'Good.', recommendation: 'Passed',
+    }, p.token);
+  }
   const finalResearch = await request(server, 'GET', `/api/research/${researchId}`, null, studentToken);
-  assert(finalResearch.body.status === 'Completed', 'research status flips to Completed after a Passed evaluation');
+  assert(finalResearch.body.status === 'Under Review', 'after all 3 pass the PROPOSAL defense, the group goes back to writing with the adviser');
 
   console.log('\n--- Admin: audit logs + RBAC ---');
   const auditLogs = await request(server, 'GET', '/api/audit-logs', null, adminToken);
@@ -367,21 +403,6 @@ async function main() {
   assert(noToken.status === 401, 'unauthenticated request -> 401');
 
   console.log('\n--- File upload ---');
-  async function uploadAs(token, fileName, content) {
-    const boundary = '----smoketestboundary';
-    const multipartBody =
-      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${fileName}"\r\nContent-Type: application/pdf\r\n\r\n${content}\r\n--${boundary}--\r\n`;
-    return new Promise((resolve, reject) => {
-      const req = http.request(
-        { hostname: 'localhost', port: server.address().port, path: '/api/uploads', method: 'POST',
-          headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}`, 'Content-Length': Buffer.byteLength(multipartBody), Authorization: `Bearer ${token}` } },
-        (res) => { let raw = ''; res.on('data', (c) => (raw += c)); res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(raw) })); },
-      );
-      req.on('error', reject);
-      req.write(multipartBody);
-      req.end();
-    });
-  }
   const uploadResult = await uploadAs(studentToken, 'manuscript.pdf', '%PDF-1.4 the student draft (private)');
   assert(uploadResult.status === 201 && uploadResult.body.url.startsWith('uploads/'), 'real file upload via multer -> 201 + uploads/ url');
 
@@ -511,7 +532,7 @@ async function main() {
   const stillPrivate = await request(server, 'POST', '/api/uploads/access', { file: draftFile }, secondStudent.token);
   assert(stillPrivate.status === 403, 'the same student still cannot read the private draft -> 403');
 
-  await revisionChecks({ server, request, assert, dept, course, adviserToken, adviserId, studentToken, researchId, draftId, panelistTokens, coordinatorToken, adminToken, secondStudent, otherPanelist });
+  await revisionChecks({ server, request, assert, dept, course, adviserToken, adviserId, studentToken, researchId, draftId, panelistTokens, coordinatorToken, adminToken, secondStudent, otherPanelist, uploadAs, mainDocFor });
 
   server.close();
   await mongoose.disconnect();

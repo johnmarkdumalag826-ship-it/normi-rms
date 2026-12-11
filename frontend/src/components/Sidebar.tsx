@@ -134,7 +134,7 @@ export default function Sidebar({
         )}
 
         {/* Menu */}
-        <nav aria-label="Pages" className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+        <nav aria-label="Pages" className="relative flex-1 overflow-y-auto px-3 py-4 space-y-5">
           {groups.map(group => (
             <div key={group.heading}>
               <p className="px-3 mb-1.5 text-xs font-bold text-blue-200">{group.heading}</p>

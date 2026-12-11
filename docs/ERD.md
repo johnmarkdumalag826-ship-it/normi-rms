@@ -62,6 +62,12 @@ table in the drawing, and it is still 3NF: each value is stored once, in one pla
 | `SCHEDULE_PANEL` | `schedules.panelistIds` |
 | every other table | its own collection (`users`, `courses`, `researchversions`, `researchcomments`, ...) |
 
+Sign-in and file bookkeeping is not part of the drawing, because it holds no research data:
+`uploadedfiles` (who uploaded each file), `signedouttokens` (sign-ins ended with Sign Out; each record
+removes itself when that sign-in would have expired anyway), and the password fields on `users`
+(`password`, the reset code fields, and `passwordChangedAt`, which ends older sign-ins after a password change).
+`evaluations` has a unique index on (`scheduleId`, `panelistId`): each panel member scores a defense once.
+
 Older papers may still have `researches.memberNames` (group members typed as names, before members
 were linked by email). It is read-only history and is not part of the design.
 

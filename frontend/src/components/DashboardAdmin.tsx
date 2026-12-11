@@ -405,7 +405,7 @@ export default function DashboardAdmin({
                 <EmptyState
                   icon={Users}
                   title="Nobody is waiting"
-                  description={userStats.pending === 0 ? 'No one has registered yet.' : 'No pending registration matches your search.'}
+                  description={userStats.pending === 0 ? 'No one is waiting for approval.' : 'No pending registration matches your search.'}
                 />
               </Card>
             }
@@ -513,6 +513,7 @@ export default function DashboardAdmin({
               {[
                 ['Roles', rolesOf(selectedUserDetails).map(r => roleLabels[r]).join(', ')],
                 ['Department', departments.find(d => d.id === selectedUserDetails.departmentId)?.name || '—'],
+                ['Program', courses.find(c => c.id === selectedUserDetails.courseId)?.name || '—'],
                 ['Account', (userStatus[selectedUserDetails.status] ?? userStatus.active).label],
                 ['Account created', selectedUserDetails.registeredAt ? formatDateLong(selectedUserDetails.registeredAt) : '—'],
               ].map(([label, value]) => (

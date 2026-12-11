@@ -5,28 +5,20 @@
 //
 // Rooms: every signed-in browser joins "user:<id>". Coordinators and Admins also join "overseers"
 // (they see every paper). A change on a paper goes to everyone connected to it (see utils/access.js).
-const jwt = require('jsonwebtoken');
 const { Server } = require('socket.io');
 
 let io = null;
 
 function attach(httpServer, corsOrigin) {
-  // Lazy-required to avoid a require cycle (User -> ... -> realtime).
-  const User = require('../models/User');
-  const { rolesOf } = require('./userView');
-
   io = new Server(httpServer, { cors: { origin: corsOrigin, credentials: true } });
 
   // The browser proves who it is with the same sign-in token the API uses.
   io.use(async (socket, next) => {
     try {
-      const token = socket.handshake.auth && socket.handshake.auth.token;
-      const decoded = jwt.verify(String(token || ''), process.env.JWT_SECRET);
-      const user = await User.findById(decoded.id);
-      if (!user || user.status !== 'active') return next(new Error('Not authorized'));
-      const roles = rolesOf(user);
+      const { checkToken } = require('../middleware/auth');
+      const { user } = await checkToken(socket.handshake.auth && socket.handshake.auth.token);
       socket.data.userId = String(user._id);
-      socket.data.role = roles.includes(decoded.role) ? decoded.role : roles[0];
+      socket.data.role = user.role;
       next();
     } catch {
       next(new Error('Not authorized'));

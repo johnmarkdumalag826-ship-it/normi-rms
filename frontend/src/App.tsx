@@ -32,6 +32,7 @@ import { useLiveUpdates, type LiveTopic } from './api/live';
 
 // Importing Modular sub-components
 import Login from './components/Login';
+import AnnouncementsList from './components/AnnouncementsList';
 import { MyProfileModal } from './components/MyProfileModal';
 import Sidebar from './components/Sidebar';
 import Header from './components/Header';
@@ -201,6 +202,7 @@ export default function App() {
   const handleLoginSuccess = (user: User) => {
     setCurrentUser(user);
     setActiveTab('dashboard');
+    setPaperFocus(null);
   };
 
   // Requirement 1: act as another of your own roles. The menu, pages and server permissions all follow it.
@@ -223,6 +225,8 @@ export default function App() {
     setCurrentUser(null);
     setActiveTab('dashboard');
     setSelectedResearchId(null);
+    // Forget which version a notification pointed at, so the next person does not land on it.
+    setPaperFocus(null);
     setShowStartForm(false);
   };
 
@@ -254,7 +258,7 @@ export default function App() {
     try {
       const created = await createAnnouncement({ title: ann.title, content: ann.content, category: ann.category, isPinned: ann.isPinned });
       setAnnouncements(prev => [created, ...prev]);
-      triggerAlert("Announcement published successfully!");
+      triggerAlert("The announcement was posted. Everyone can see it.");
     } catch (err) {
       handleApiError(err, 'Could not publish announcement.');
     }
@@ -284,7 +288,7 @@ export default function App() {
         setComments(prev => [...researchComments, ...prev.filter(c => c.researchId !== id)]);
       }
       const isApproved = approveOrDecision === true || approveOrDecision === 'Approve';
-      triggerAlert(isApproved ? "Draft approved successfully!" : "Revisions requested.");
+      triggerAlert(isApproved ? "The draft was approved. The group has been told." : "Revisions were requested. The group has been told.");
     } catch (err) {
       handleApiError(err, 'Could not update manuscript status.');
     }
@@ -306,8 +310,8 @@ export default function App() {
         ...r, title, abstract, status: type === 'adviser_check' ? 'Submitted' : r.status,
       } : r));
       triggerAlert(type === 'defense_manuscript'
-        ? "Defense manuscript submitted to panel feed successfully!"
-        : "Draft proposal submitted to adviser checking feed!");
+        ? "Your defense copy was sent to the panel."
+        : "Your new version was sent to your adviser.");
     } catch (err) {
       handleApiError(err, 'Could not submit revision.');
     }
@@ -348,7 +352,7 @@ export default function App() {
       if (created.researchId && created.type !== 'title_hearing') {
         setResearchList(prev => prev.map(r => r.id === created.researchId ? { ...r, status: 'Scheduled' } : r));
       }
-      triggerAlert("Schedule slot registered!");
+      triggerAlert("The defense was scheduled. The group, adviser and panel have been told.");
     } catch (err) {
       handleApiError(err, 'Could not register schedule.');
     }
@@ -361,7 +365,7 @@ export default function App() {
         ...patch, researchId: patch.researchId ?? null, studentId: patch.studentId ?? null,
       });
       setSchedules(prev => prev.map(s => s.id === saved.id ? saved : s));
-      triggerAlert("Defense schedule updated successfully!");
+      triggerAlert("The defense was saved.");
     } catch (err) {
       handleApiError(err, 'Could not update schedule.');
     }
@@ -407,7 +411,7 @@ export default function App() {
       const [freshSchedules, freshResearch] = await Promise.all([listSchedules(), listResearch()]);
       setSchedules(freshSchedules);
       setResearchList(freshResearch);
-      triggerAlert("Draft calendars cleared.");
+      triggerAlert("Defenses that were not finished were cleared.");
     } catch (err) {
       handleApiError(err, 'Could not clear schedules.');
     }
@@ -421,14 +425,12 @@ export default function App() {
         score3: evalObj.score3, score4: evalObj.score4, comment: evalObj.comment, recommendation: evalObj.recommendation,
       });
       setEvaluations(prev => [created, ...prev]);
-      setSchedules(prev => prev.map(s => s.id === evalObj.scheduleId ? { ...s, status: 'completed' } : s));
-      const sched = schedules.find(s => s.id === evalObj.scheduleId);
-      if (sched) {
-        setResearchList(prev => prev.map(r => r.id === sched.researchId ? {
-          ...r, status: created.recommendation === 'Passed' ? 'Completed' : 'Revision Required',
-        } : r));
-      }
-      triggerAlert("Jury evaluation submitted!");
+      // The defense is finished, and the paper moves on, only once all 3 panel members have
+      // scored: the server decides that, so reload both from it.
+      const [freshSchedules, freshResearch] = await Promise.all([listSchedules(), listResearch()]);
+      setSchedules(freshSchedules);
+      setResearchList(freshResearch);
+      triggerAlert("Your scores were saved.");
     } catch (err) {
       handleApiError(err, 'Could not submit evaluation.');
     }
@@ -441,9 +443,9 @@ export default function App() {
         adviserId: cons.adviserId, studentId: cons.studentId, dateTime: cons.dateTime, topic: cons.topic,
       });
       setConsultations(prev => [created, ...prev]);
-      triggerAlert("Consultation slot registered.");
+      triggerAlert("The meeting was set. The student has been told.");
     } catch (err) {
-      handleApiError(err, 'Could not register consultation.');
+      handleApiError(err, 'Could not set the meeting.');
     }
   };
 
@@ -451,9 +453,9 @@ export default function App() {
     try {
       const updated = await approveConsultation(id);
       setConsultations(prev => prev.map(c => c.id === id ? updated : c));
-      triggerAlert("Consultation slot approved!");
+      triggerAlert("The meeting was approved. The student has been told.");
     } catch (err) {
-      handleApiError(err, 'Could not approve consultation.');
+      handleApiError(err, 'Could not approve the meeting.');
     }
   };
 
@@ -488,7 +490,7 @@ export default function App() {
     try {
       const updated = await apiUpdateUser(id, { role });
       setUsers(prev => prev.map(u => u.id === id ? updated : u));
-      triggerAlert("User permission updated.");
+      triggerAlert("The account's roles were saved.");
     } catch (err) {
       handleApiError(err, 'Could not update user role.');
     }
@@ -503,7 +505,7 @@ export default function App() {
       if (currentUser && currentUser.id === id) {
         setCurrentUser(saved);
       }
-      triggerAlert("Researcher profile updated successfully!");
+      triggerAlert("The account was saved.");
     } catch (err) {
       handleApiError(err, 'Could not update user profile.');
     }
@@ -537,12 +539,15 @@ export default function App() {
 
   const handleEditRepositoryPaper = async (paper: Research) => {
     try {
-      const { id, ...patch } = paper;
-      const updated = await apiUpdateResearch(id, patch);
-      setResearchList(prev => prev.map(r => r.id === id ? updated : r));
-      triggerAlert("Manuscript updated successfully!");
+      // Only the fields an Admin may change on a Repository paper (the server checks this too).
+      const updated = await apiUpdateResearch(paper.id, {
+        title: paper.title, abstract: paper.abstract, keywords: paper.keywords, courseId: paper.courseId,
+        schoolYearId: paper.schoolYearId, adviserId: paper.adviserId, proposalFiles: paper.proposalFiles,
+      });
+      setResearchList(prev => prev.map(r => r.id === paper.id ? updated : r));
+      triggerAlert("The paper was saved.");
     } catch (err) {
-      handleApiError(err, 'Could not update manuscript.');
+      handleApiError(err, 'Could not save the paper.');
     }
   };
 
@@ -550,9 +555,9 @@ export default function App() {
     try {
       await deleteResearch(id);
       setResearchList(prev => prev.filter(r => r.id !== id));
-      triggerAlert("Manuscript deleted from repository.");
+      triggerAlert("The paper was removed from the Repository.");
     } catch (err) {
-      handleApiError(err, 'Could not delete manuscript.');
+      handleApiError(err, 'Could not remove the paper.');
     }
   };
 
@@ -560,7 +565,7 @@ export default function App() {
     try {
       await apiDeleteUser(id);
       setUsers(prev => prev.filter(u => u.id !== id));
-      triggerAlert("User account deleted successfully.");
+      triggerAlert("The account was removed.");
     } catch (err) {
       handleApiError(err, 'Could not delete user account.');
     }
@@ -598,7 +603,7 @@ export default function App() {
       setResearchList(prev => [created, ...prev]);
       const freshVersions = await listVersionsForResearch(created.id);
       setVersions(prev => [...freshVersions, ...prev]);
-      triggerAlert("Research Title Proposal submitted successfully!");
+      triggerAlert("Your research paper was started and sent to your adviser.");
       setShowStartForm(false);
     } catch (err) {
       handleApiError(err, 'Could not submit research proposal.');
@@ -714,10 +719,12 @@ export default function App() {
               onStudentUploadRevision={handleStudentUploadRevision}
               onUpdateResearchDetails={async (updated: Research) => {
                 try {
-                  const { id, ...patch } = updated;
-                  const saved = await apiUpdateResearch(id, patch);
-                  setResearchList(prev => prev.map(r => r.id === id ? saved : r));
-                  triggerAlert("Capstone research parameters updated!");
+                  // A group member may change only the title, abstract and keywords.
+                  const saved = await apiUpdateResearch(updated.id, {
+                    title: updated.title, abstract: updated.abstract, keywords: updated.keywords,
+                  });
+                  setResearchList(prev => prev.map(r => r.id === updated.id ? saved : r));
+                  triggerAlert("Your paper's details were saved.");
                 } catch (err) {
                   handleApiError(err, 'Could not update research details.');
                 }
@@ -961,7 +968,7 @@ export default function App() {
 
   // Not signed in: go straight to the sign-in page (it also lets new people ask for an account)
   if (!currentUser) {
-    return <Login onLoginSuccess={handleLoginSuccess} />;
+    return <Login onLoginSuccess={handleLoginSuccess} announcements={announcements} />;
   }
 
   // Once logged in, wait for the bulk data load before rendering dashboards — otherwise
@@ -995,7 +1002,7 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-screen bg-slate-50 text-slate-800 font-sans overflow-hidden">
+    <div className="relative flex h-screen bg-slate-50 text-slate-800 font-sans overflow-hidden">
       {/* Skip link: lets keyboard users jump past the menu */}
       <a
         href="#main-content"
@@ -1051,8 +1058,13 @@ export default function App() {
         />
 
         {/* Dynamic content canvas */}
-        <main id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 md:px-8 md:py-8 space-y-6 focus:outline-none">
+        {/* "relative" keeps hidden screen-reader labels inside this scrolling area, so they never make
+            the whole page taller than the window (that left an empty band below the app). */}
+        <main id="main-content" tabIndex={-1} className="relative flex-1 overflow-y-auto px-4 py-6 sm:px-6 md:px-8 md:py-8 space-y-6 focus:outline-none">
           <div className="mx-auto w-full max-w-7xl space-y-6">
+            {/* Announcements are for everyone, so every dashboard shows them. The Coordinator's own
+                dashboard already lists them, with Delete buttons. */}
+            {activeTab === 'dashboard' && currentUser.role !== 'coordinator' && <AnnouncementsList announcements={announcements} />}
             {renderTabContent()}
           </div>
         </main>

@@ -11,7 +11,8 @@ const { logAction } = require('../utils/audit');
 const { notify, notifyMany } = require('../utils/notify');
 const { departmentOf } = require('../utils/departments');
 const { rolesOf } = require('../utils/userView');
-const { isOverseer, isMember, isAdviser, isConnected } = require('../utils/access');
+const { isOverseer, isMember, isAdviser, isConnected, connectedResearchIds } = require('../utils/access');
+const { assertOwnUploads } = require('../utils/files');
 const realtime = require('../utils/realtime');
 
 const blankChapters = () => ({
@@ -34,22 +35,32 @@ async function researchView(research, user, connected) {
   return json;
 }
 
+// Finished papers are in the Repository, so everyone signed in may see them.
+const PUBLISHED = ['Completed', 'Archived'];
+const isPublished = (research) => PUBLISHED.includes(research.status);
+
 const listResearch = async (req, res) => {
   const filter = {};
   if (req.query.studentId) filter.studentIds = req.query.studentId;
   if (req.query.adviserId) filter.adviserId = req.query.adviserId;
   if (req.query.status) filter.status = req.query.status;
-  // The list stays open to everyone signed in: the Repository needs it. Versions, comments and files
-  // of a paper are only for the people connected to it (see versionController, commentController).
+  // A paper that is still in progress is only listed for the people connected to it (requirement 6):
+  // its group, its adviser, its panel members, and the Coordinators and Admins. Everyone else sees
+  // only the finished papers that are in the Repository.
+  const ids = await connectedResearchIds(req.user);
+  if (ids !== null) filter.$or = [{ _id: { $in: ids } }, { status: { $in: PUBLISHED } }];
   const list = await Research.find(filter).sort({ createdAt: -1 });
+  const mine = new Set(ids || []);
   res.json(await Promise.all(list.map(async (r) =>
-    researchView(r, req.user, isOverseer(req.user) || isMember(req.user, r) || isAdviser(req.user, r)))));
+    researchView(r, req.user, ids === null || mine.has(String(r._id))))));
 };
 
 const getResearch = async (req, res, next) => {
   const research = await Research.findById(req.params.id);
   if (!research) return next(new AppError('Research not found', 404));
-  res.json(await researchView(research, req.user, await isConnected(req.user, research)));
+  const connected = await isConnected(req.user, research);
+  if (!connected && !isPublished(research)) return next(new AppError('You cannot see this paper.', 403));
+  res.json(await researchView(research, req.user, connected));
 };
 
 // Requirement 6: the leader lists the other members by their registered email. Students who
@@ -106,6 +117,14 @@ const createResearch = async (req, res, next) => {
   }
   const adviser = await User.findById(adviserId).catch(() => null);
   if (!adviser || !rolesOf(adviser).includes('adviser')) return next(new AppError('Please choose a valid adviser.', 400));
+
+  // Version 1 is the main document, so a paper cannot start without one, and every file must be
+  // the student's own upload.
+  const files = Array.isArray(proposalFiles) ? proposalFiles : [];
+  if (!files.some((f) => f && f.category === 'proposal_document' && f.url)) {
+    return next(new AppError('Please add your main document.', 400));
+  }
+  await assertOwnUploads(user, files.map((f) => f && f.url));
 
   const { linked, invited } = await resolveMembers(memberEmails, user, null);
   // Older clients sent typed names; keep them for display only.
@@ -181,11 +200,17 @@ const createArchivedResearch = async (req, res, next) => {
   if (req.body.departmentId && String(course.departmentId) !== String(req.body.departmentId)) {
     return next(new AppError('That program does not belong to the chosen department.', 400));
   }
+  // A paper added this way goes straight into the Repository, so it can only be a finished paper.
+  if (status && !PUBLISHED.includes(status)) {
+    return next(new AppError('A paper added to the Repository must be Completed or Archived.', 400));
+  }
+  const files = Array.isArray(proposalFiles) ? proposalFiles : [];
+  await assertOwnUploads(req.user, files.map((f) => f && f.url));
 
   const research = await Research.create({
     title, abstract, courseId, schoolYearId, adviserId,
     keywords: keywords || [], studentIds: [],
-    proposalFiles: Array.isArray(proposalFiles) ? proposalFiles : [],
+    proposalFiles: files,
     status: status || 'Archived', viewCount: 0, downloadCount: 0,
   });
 
@@ -194,9 +219,56 @@ const createArchivedResearch = async (req, res, next) => {
   res.status(201).json(await researchView(research, req.user, true));
 };
 
+// Changing a paper's details. Only these people, and only these fields:
+//   - a member of the group: the title, abstract and keywords (requirement 6)
+//   - an Admin, editing a paper in the Repository: also its program, school year, adviser and files
+// Everything else has its own checked route: members (/members), status (/status), adviser
+// (/adviser), versions (/versions). Nothing else sent here is saved.
 const updateResearch = async (req, res, next) => {
-  const research = await Research.findByIdAndUpdate(req.params.id, req.body, { returnDocument: 'after', runValidators: true });
+  const research = await Research.findById(req.params.id);
   if (!research) return next(new AppError('Research not found', 404));
+  const asAdmin = req.user.role === 'admin';
+  const asMember = req.user.role === 'student' && isMember(req.user, research);
+  if (!asAdmin && !asMember) return next(new AppError('Only the group’s members can change this paper’s details.', 403));
+
+  const body = req.body || {};
+  const text = (value, label) => {
+    if (typeof value !== 'string' || !value.trim()) throw new AppError(`Please enter the ${label}.`, 400);
+    return value.trim();
+  };
+  if (body.title !== undefined) research.title = text(body.title, 'research title');
+  if (body.abstract !== undefined) research.abstract = text(body.abstract, 'abstract');
+  if (body.keywords !== undefined) {
+    if (!Array.isArray(body.keywords)) return next(new AppError('Keywords must be a list.', 400));
+    research.keywords = body.keywords.map((k) => String(k).trim()).filter(Boolean).slice(0, 30);
+  }
+
+  if (asAdmin) {
+    if (body.courseId !== undefined) {
+      const course = await Course.findById(body.courseId).catch(() => null);
+      if (!course) return next(new AppError('Please choose a valid program.', 400));
+      research.courseId = course._id;
+      research.departmentId = undefined; // the department comes from the program (3NF)
+    }
+    if (body.schoolYearId !== undefined) {
+      if (!(await SchoolYear.exists({ _id: body.schoolYearId }).catch(() => null))) {
+        return next(new AppError('Please choose a valid school year.', 400));
+      }
+      research.schoolYearId = body.schoolYearId;
+    }
+    if (body.adviserId !== undefined) {
+      const adviser = await User.findById(body.adviserId).catch(() => null);
+      if (!adviser || !rolesOf(adviser).includes('adviser')) return next(new AppError('Please choose a valid adviser.', 400));
+      research.adviserId = adviser._id;
+    }
+    if (body.proposalFiles !== undefined) {
+      if (!Array.isArray(body.proposalFiles)) return next(new AppError('Files must be a list.', 400));
+      await assertOwnUploads(req.user, body.proposalFiles.map((f) => f && f.url), (research.proposalFiles || []).map((f) => f.url));
+      research.proposalFiles = body.proposalFiles;
+    }
+  }
+
+  await research.save();
   await logAction(req, 'UPDATE_RESEARCH_METADATA', `Updated metadata for capstone: "${research.title}"`);
   realtime.researchChanged(research);
   res.json(await researchView(research, req.user, true));
@@ -250,10 +322,10 @@ const approveManuscript = async (req, res, next) => {
 
   await notifyMany(
     research.studentIds,
-    isApproved ? 'Manuscript Vetted' : 'Revision Action Required',
+    isApproved ? 'Draft approved' : 'Revisions requested',
     isApproved
-      ? 'Your adviser approved your manuscript draft. Coordinator will lock defense date.'
-      : 'Your adviser requested revisions on your chapters. Please check timelines.',
+      ? 'Your adviser approved your draft. The Coordinator will set your defense date.'
+      : 'Your adviser asked for changes. Open your paper to read the comments.',
     isApproved ? 'success' : 'warning',
     { researchId: research._id, versionId: latest?._id, commentId: note?._id },
   );
@@ -292,8 +364,11 @@ const updateAdviser = async (req, res, next) => {
 const incrementCounts = async (req, res, next) => {
   const { type } = req.body; // 'view' | 'download'
   const field = type === 'download' ? { downloadCount: 1 } : { viewCount: 1 };
-  const research = await Research.findByIdAndUpdate(req.params.id, { $inc: field }, { returnDocument: 'after' });
-  if (!research) return next(new AppError('Research not found', 404));
+  // The counters belong to the Repository, so only finished papers count views and downloads.
+  const research = await Research.findOneAndUpdate(
+    { _id: req.params.id, status: { $in: PUBLISHED } }, { $inc: field }, { returnDocument: 'after' },
+  ).catch(() => null);
+  if (!research) return next(new AppError('Research not found in the Repository', 404));
   res.json(await researchView(research, req.user, await isConnected(req.user, research)));
 };
 
@@ -302,6 +377,8 @@ const updateProposalFiles = async (req, res, next) => {
   const research = await Research.findById(req.params.id);
   if (!research) return next(new AppError('Research not found', 404));
   if (!isMember(req.user, research)) return next(new AppError('Only the group’s members can change its files.', 403));
+  if (!Array.isArray(req.body.proposalFiles)) return next(new AppError('Files must be a list.', 400));
+  await assertOwnUploads(req.user, req.body.proposalFiles.map((f) => f && f.url), (research.proposalFiles || []).map((f) => f.url));
   research.proposalFiles = req.body.proposalFiles;
   await research.save();
   await logAction(req, 'UPDATE_PROPOSAL_FILES', `Student updated proposal files/attachments list for Research ID: ${research._id}`);

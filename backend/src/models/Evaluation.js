@@ -17,4 +17,7 @@ const evaluationSchema = new mongoose.Schema({
   recommendation: { type: String, enum: ['Passed', 'Minor Revision', 'Major Revision', 'Failed'], required: true },
 }, { timestamps: { createdAt: 'evaluatedAt', updatedAt: false } });
 
+// Each panel member scores a defense once.
+evaluationSchema.index({ scheduleId: 1, panelistId: 1 }, { unique: true });
+
 module.exports = mongoose.model('Evaluation', evaluationSchema);

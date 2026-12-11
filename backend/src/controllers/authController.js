@@ -7,11 +7,16 @@ const Course = require('../models/Course');
 const AppError = require('../utils/AppError');
 const { logAction } = require('../utils/audit');
 const mailer = require('../utils/mailer');
+const SignedOutToken = require('../models/SignedOutToken');
 
 const { actAs, rolesOf, publicUser } = require('../utils/userView');
 
 // The token remembers which role the person is acting as (requirement 1).
-const signToken = (user, role) => jwt.sign({ id: user._id, role }, process.env.JWT_SECRET, { expiresIn: '7d' });
+// Each token has its own id (jwtid), so Sign Out can end that one token.
+// "t" is when the token was made, in milliseconds (used to end older tokens after a password change).
+const signToken = (user, role) => jwt.sign({ id: user._id, role, t: Date.now() }, process.env.JWT_SECRET, {
+  expiresIn: '7d', jwtid: crypto.randomUUID(),
+});
 
 const sanitize = (user) => publicUser(user, user.role);
 
@@ -123,7 +128,15 @@ const me = async (req, res) => {
   res.json({ user: await sanitize(req.user) });
 };
 
+// Sign Out ends this token on the server too, so a copy of it cannot be used afterwards.
 const logout = async (req, res) => {
+  if (req.token && req.token.jti) {
+    await SignedOutToken.updateOne(
+      { jti: req.token.jti },
+      { $setOnInsert: { jti: req.token.jti, expiresAt: new Date(req.token.exp * 1000) } },
+      { upsert: true },
+    );
+  }
   await logAction(req, 'USER_LOGOUT', 'User signed out.');
   res.status(204).send();
 };
@@ -149,7 +162,8 @@ const changePassword = async (req, res, next) => {
   actAs(user, req.user.role);
   await logAction(req, 'CHANGE_OWN_PASSWORD', `${user.name} changed their own password.`, user);
 
-  res.json({ user: await sanitize(user) });
+  // Older tokens (other browsers) stop working; this browser gets a new one.
+  res.json({ user: await sanitize(user), token: signToken(user, req.user.role) });
 };
 
 // Anyone signed in can edit their own name and phone number this way — nothing that affects
@@ -200,8 +214,11 @@ const forgotPassword = async (req, res, next) => {
         text: `Hi ${user.name},\n\nYour password reset code is ${code}. It expires in 15 minutes.\n\nIf you did not ask for this, you can ignore this email — your password will not change.`,
       });
     } catch (err) {
-      console.error('Failed to send password reset email:', err);
-      return next(new AppError('We could not send the email right now. Please try again later.', 500));
+      // The reply stays the same, so it never shows whether an email has an account.
+      // The problem is written to the server log for the Admin to fix (usually the email settings).
+      console.error('Failed to send password reset email:', err.message);
+      await logAction(req, 'FORGOT_PASSWORD_EMAIL_FAILED', `The reset code email to ${user.email} could not be sent.`, user);
+      return res.json({ message: genericMessage });
     }
     await logAction(req, 'FORGOT_PASSWORD_REQUEST', `${user.name} asked for a password reset code.`, user);
   }

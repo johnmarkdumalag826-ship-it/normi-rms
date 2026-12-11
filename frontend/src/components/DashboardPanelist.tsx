@@ -28,12 +28,13 @@ export default function DashboardPanelist({
   versions = [], comments: paperComments = [], view = 'home',
 }: DashboardPanelistProps) {
   const [selectedSchedId, setSelectedSchedId] = useState('');
-  const [score1, setScore1] = useState(18); // starting values
-  const [score2, setScore2] = useState(25);
-  const [score3, setScore3] = useState(25);
-  const [score4, setScore4] = useState(18);
+  // The boxes start empty: the panel member must type every score and choose a recommendation.
+  const [score1, setScore1] = useState<number | ''>('');
+  const [score2, setScore2] = useState<number | ''>('');
+  const [score3, setScore3] = useState<number | ''>('');
+  const [score4, setScore4] = useState<number | ''>('');
   const [comments, setComments] = useState('');
-  const [recommendation, setRecommendation] = useState<'Passed' | 'Minor Revision' | 'Major Revision' | 'Failed'>('Passed');
+  const [recommendation, setRecommendation] = useState<'' | 'Passed' | 'Minor Revision' | 'Major Revision' | 'Failed'>('');
   const [showEvaluationForm, setShowEvaluationForm] = useState(false);
   // Saving scores is final, so we ask "are you sure?" first.
   const [confirmingScores, setConfirmingScores] = useState(false);
@@ -64,10 +65,11 @@ export default function DashboardPanelist({
     setSelectedSchedId(schedId);
     setShowEvaluationForm(true);
     setComments('');
-    setScore1(18);
-    setScore2(25);
-    setScore3(25);
-    setScore4(18);
+    setScore1('');
+    setScore2('');
+    setScore3('');
+    setScore4('');
+    setRecommendation('');
   };
 
   const total = Number(score1) + Number(score2) + Number(score3) + Number(score4);
@@ -81,7 +83,7 @@ export default function DashboardPanelist({
 
   // Step 2: the panel member confirms -> save
   const saveEvaluation = () => {
-    if (!selectedSchedId) return;
+    if (!selectedSchedId || !recommendation) return;
 
     onAddEvaluation({
       id: `eval-${Date.now()}`,
@@ -106,7 +108,7 @@ export default function DashboardPanelist({
   const selectedSched = schedules.find(s => s.id === selectedSchedId);
 
   // The four score boxes share one layout
-  const scoreFields: { label: string; hint: string; max: number; value: number; set: (n: number) => void }[] = [
+  const scoreFields: { label: string; hint: string; max: number; value: number | ''; set: (n: number | '') => void }[] = [
     { label: '1. Problem and background', hint: 'Is the problem clear and important? Up to 20 points.', max: 20, value: score1, set: setScore1 },
     { label: '2. Related studies and method', hint: 'Are the reading and the method sound? Up to 30 points.', max: 30, value: score2, set: setScore2 },
     { label: '3. System design and database', hint: 'Is the system well designed and built? Up to 30 points.', max: 30, value: score3, set: setScore3 },
@@ -278,7 +280,7 @@ export default function DashboardPanelist({
                       )}
                       {done ? (
                         <Badge tone="success" icon={CheckCircle2}>You have scored this defense</Badge>
-                      ) : (
+                      ) : sched.status !== 'scheduled' ? null : (
                         <Button size="sm" icon={Award} onClick={() => handleOpenEvaluation(sched.id)}>
                           Score This Defense
                         </Button>
@@ -354,7 +356,7 @@ export default function DashboardPanelist({
                 max={f.max}
                 required
                 value={f.value}
-                onChange={e => f.set(Math.min(f.max, Math.max(0, Number(e.target.value))))}
+                onChange={e => f.set(e.target.value === '' ? '' : Math.min(f.max, Math.max(0, Number(e.target.value))))}
               />
             ))}
           </div>
@@ -370,6 +372,7 @@ export default function DashboardPanelist({
             onChange={e => setRecommendation(e.target.value as typeof recommendation)}
             hint="What should happen to this paper next?"
           >
+            <option value="" disabled>Choose your recommendation…</option>
             <option value="Passed">Passed (no changes needed)</option>
             <option value="Minor Revision">Passed with small changes</option>
             <option value="Major Revision">Needs big changes</option>
@@ -393,7 +396,7 @@ export default function DashboardPanelist({
         onCancel={() => setConfirmingScores(false)}
         onConfirm={saveEvaluation}
         title="Save these scores?"
-        message={`Total: ${total} out of 100. Recommendation: ${recommendationLabels[recommendation].label}. You cannot change your scores after saving.`}
+        message={`Total: ${total} out of 100. Recommendation: ${recommendation ? recommendationLabels[recommendation].label : 'not chosen'}. You cannot change your scores after saving.`}
         confirmLabel="Yes, Save My Scores"
         cancelLabel="No, Go Back and Check"
       />

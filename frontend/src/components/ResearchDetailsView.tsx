@@ -333,14 +333,14 @@ export default function ResearchDetailsView({
             <Card as="section" aria-labelledby="files-title">
               <CardHeader title="Files sent with the research form" icon={<FileText className="h-5 w-5" aria-hidden="true" />} />
               <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                {research.proposalFiles.map(file => {
+                {research.proposalFiles.map((file, index) => {
                   const sizeInKb = file.size ? Math.round(file.size / 102.4) / 10 : null;
                   const catLabel = file.category === 'proposal_document' ? 'Main document'
-                    : file.category === 'research_summary' ? 'Research summary'
+                    : file.category === 'research_summary' ? 'Abstract (separate file)'
                     : file.category === 'supporting_files' ? 'Supporting file'
                     : 'Other file';
                   return (
-                    <li key={file.id} className="flex flex-col gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                    <li key={file.id || file.url || index} className="flex flex-col gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
                       <Badge tone="info">{catLabel}</Badge>
                       <p className="truncate text-sm font-semibold text-slate-900" title={file.name}>{file.name}</p>
                       {sizeInKb !== null && <p className="text-xs text-slate-600">Size: {sizeInKb} KB</p>}

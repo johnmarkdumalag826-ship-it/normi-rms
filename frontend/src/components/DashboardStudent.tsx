@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   FileText, Calendar, MessageSquare, CheckCircle2, Clock, ArrowRight,
-  Landmark, Compass, Wrench, Plus, UserCheck,
+  Landmark, Compass, Wrench, Plus, UserCheck, Pencil,
 } from 'lucide-react';
 import { User, Research, ResearchVersion, ResearchComment, Schedule, Room } from '../types';
 import { uploadFile, resolveFileUrl, ApiError } from '../api/client';
@@ -314,6 +314,11 @@ export default function DashboardStudent({
         <CardHeader
           title="Your research paper"
           icon={<FileText className="h-5 w-5" aria-hidden="true" />}
+          action={onUpdateResearchDetails && (
+            <Button variant="secondary" size="sm" icon={Pencil} onClick={() => setShowEditDetailsModal(true)}>
+              Edit Details
+            </Button>
+          )}
         />
         <div className="space-y-4">
           <p className="text-lg font-semibold text-slate-900">{research.title}</p>

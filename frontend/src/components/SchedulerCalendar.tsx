@@ -255,7 +255,8 @@ export default function SchedulerCalendar({
     setFormStartTime('09:00');
     setFormEndTime('10:30');
     setFormRoomId(rooms[0]?.id || '');
-    setFormPanelistIds(registeredPanelists.slice(0, 3).map(p => p.id));
+    // Nobody is ticked at first: the Coordinator chooses the 3 panel members.
+    setFormPanelistIds([]);
     setFormAdviserId(getResearchAdviserId(firstSubject));
     setFormStatus('scheduled');
     setShowModal(true);
@@ -283,7 +284,7 @@ export default function SchedulerCalendar({
 
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formResearchId || !formDate || !formStartTime || !formEndTime) return;
+    if (!formResearchId || !formDate || !formStartTime || !formEndTime || !canSave) return;
 
     const alone = subjectStudentId(formResearchId);
     const subject = alone ? { studentId: alone } : { researchId: formResearchId };
@@ -412,7 +413,9 @@ export default function SchedulerCalendar({
     );
   };
 
-  const canSave = formPanelistIds.length === 3;
+  const timeError = formStartTime && formEndTime && formEndTime <= formStartTime
+    ? 'The end time must be later than the start time.' : undefined;
+  const canSave = formPanelistIds.length === 3 && !timeError;
 
   return (
     <div className="space-y-6">
@@ -642,7 +645,8 @@ export default function SchedulerCalendar({
             </Select>
             <Select label="Status" value={formStatus} onChange={e => setFormStatus(e.target.value as typeof formStatus)}>
               <option value="scheduled">Scheduled</option>
-              <option value="completed">Completed</option>
+              {/* A defense becomes Completed on its own when all 3 panel members have scored it. */}
+              {schedules.find(s => s.id === editingScheduleId)?.status === 'completed' && <option value="completed">Completed</option>}
               <option value="cancelled">Cancelled</option>
             </Select>
           </div>
@@ -650,7 +654,7 @@ export default function SchedulerCalendar({
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
             <Input label="Date" required type="date" value={formDate} onChange={e => setFormDate(e.target.value)} />
             <Input label="Start time" required type="time" value={formStartTime} onChange={e => setFormStartTime(e.target.value)} />
-            <Input label="End time" required type="time" value={formEndTime} onChange={e => setFormEndTime(e.target.value)} />
+            <Input label="End time" required type="time" value={formEndTime} error={timeError} onChange={e => setFormEndTime(e.target.value)} />
           </div>
 
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">

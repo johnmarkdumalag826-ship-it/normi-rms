@@ -32,7 +32,7 @@ export const looksLikeEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e
 
 const categoryLabels: Record<ProposalFile['category'], string> = {
   proposal_document: 'Main document',
-  research_summary: 'Research summary',
+  research_summary: 'Abstract (separate file)',
   supporting_files: 'Supporting file',
   other_attachments: 'Other file',
 };
@@ -331,7 +331,7 @@ export default function ResearchInformationForm({
                   onChange={e => setUploadCategory(e.target.value as typeof uploadCategory)}
                 >
                   <option value="proposal_document">Main document (required)</option>
-                  <option value="research_summary">Research summary</option>
+                  <option value="research_summary">Abstract (separate file)</option>
                   <option value="supporting_files">Supporting files (data, syllabus)</option>
                   <option value="other_attachments">Other files</option>
                 </Select>

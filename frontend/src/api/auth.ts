@@ -60,6 +60,8 @@ export async function signUp(details: SignUpDetails): Promise<{ message: string 
 // Only the signed-in person can change their own password — nobody else, not even an Admin.
 export async function changePassword(currentPassword: string, newPassword: string): Promise<User> {
   const res = await api.patch('/auth/change-password', { currentPassword, newPassword });
+  // Older sign-ins stop working after a password change; this browser gets a new token.
+  if (res.token) setToken(res.token);
   return res.user;
 }
 

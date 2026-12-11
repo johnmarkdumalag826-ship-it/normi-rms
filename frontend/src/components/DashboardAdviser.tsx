@@ -668,7 +668,8 @@ export default function DashboardAdviser({
         <form id="consult-form" onSubmit={handleConsultSubmit} className="space-y-5">
           <Select label="Student" required value={studentId} onChange={e => setStudentId(e.target.value)}>
             <option value="">Choose a student…</option>
-            {users.filter(u => hasRole(u, 'student')).map(s => (
+            {/* Only students of this adviser's own groups */}
+            {users.filter(u => hasRole(u, 'student') && assignedResearchList.some(r => r.studentIds.includes(u.id))).map(s => (
               <option key={s.id} value={s.id}>{s.name}</option>
             ))}
           </Select>

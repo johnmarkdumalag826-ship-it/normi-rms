@@ -164,6 +164,38 @@
   cursor: text;
   transform-origin: 0 0;
 }
+/* Each piece of text must be sized and stretched exactly like the words drawn on the page, or a
+   selection (and the quote saved with a highlight) stops short or runs past the words. These are
+   pdf.js's own rules: the viewer sets --total-scale-factor and pdf.js sets the rest on each span. */
+.pdf-text-layer {
+  text-align: initial;
+  letter-spacing: normal;
+  word-spacing: normal;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+.pdf-text-layer :is(span, br) { user-select: text; }
+.pdf-text-layer > :not(.markedContent),
+.pdf-text-layer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.pdf-text-layer .markedContent { display: contents; }
+.pdf-text-layer span[role="img"] { user-select: none; cursor: default; }
+.pdf-text-layer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  user-select: none;
+}
+.pdf-text-layer.selecting .endOfContent { top: 0; }
 .pdf-text-layer ::selection { background: rgba(37, 99, 235, 0.35); }
 
 mark.paper-mark {

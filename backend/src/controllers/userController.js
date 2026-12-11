@@ -1,6 +1,7 @@
 const User = require('../models/User');
 const AppError = require('../utils/AppError');
 const { logAction } = require('../utils/audit');
+const { notify } = require('../utils/notify');
 const { publicUser, rolesOf } = require('../utils/userView');
 
 const sanitize = (user) => publicUser(user);
@@ -29,6 +30,11 @@ const updateUser = async (req, res, next) => {
   if (!user) return next(new AppError('User not found', 404));
 
   if (status && status !== user.status) {
+    if (!['pending', 'active', 'suspended'].includes(status)) return next(new AppError('Please choose a valid account status.', 400));
+    // The person hears that they can now sign in (the notification waits for their first sign-in).
+    if (user.status === 'pending' && status === 'active') {
+      await notify(user._id, 'Welcome to NORMI RMS', 'Your account was approved. You can now use the system.', 'success');
+    }
     user.status = status;
     await logAction(req, 'TOGGLE_USER_STATUS', `Super Admin set account status of ${user.name} to: ${status}`);
   }
